@@ -12,6 +12,7 @@ import {
 import { FastifyReply } from 'fastify';
 import { EvaluatorService } from './evaluator.service';
 import {
+  batchEvaluationRequestSchema,
   evaluationRequestSchema,
   type EvaluationResult,
 } from '@squidflag/contracts';
@@ -42,11 +43,11 @@ function badRequest(code: string, message: string) {
   throw new BadRequestException({ message, code });
 }
 
-@Controller()
+@Controller('v1')
 export class EvaluatorController {
   constructor(private readonly evaluatorService: EvaluatorService) {}
 
-  @Post('v1/evaluate')
+  @Post('evaluate')
   @HttpCode(HttpStatus.OK)
   async evaluate(
     @Body() body: unknown,
@@ -80,5 +81,37 @@ export class EvaluatorController {
     res.header('X-RateLimit-Reset', String(rateLimitInfo.resetAt));
 
     return evaluationResult;
+  }
+  @Post('batch-evaluate')
+  @HttpCode(HttpStatus.OK)
+  async batchEvaluate(
+    @Body() body: unknown,
+    @Query('envId') envId: string,
+    @Headers('authorization') authorization: string | undefined,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const parsed = batchEvaluationRequestSchema.safeParse(body);
+
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+
+    if (!envId) {
+      throw new BadRequestException('Missing environment ID');
+    }
+
+    const { results, rateLimitInfo } =
+      await this.evaluatorService.batchEvaluateAuthenticated(
+        parsed.data.flagKeys,
+        parsed.data.context,
+        envId,
+        authorization,
+      );
+
+    reply.header('X-RateLimit-Limit', rateLimitInfo.limit);
+    reply.header('X-RateLimit-Remaining', rateLimitInfo.remaining);
+    reply.header('X-RateLimit-Reset', rateLimitInfo.resetAt);
+
+    return { results };
   }
 }

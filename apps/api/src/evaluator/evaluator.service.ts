@@ -7,6 +7,7 @@ import {
   UnauthorizedException,
   ForbiddenException,
   ServiceUnavailableException,
+  BadRequestException,
 } from '@nestjs/common';
 import { RedisService } from '../platform/redis/redis.service';
 import { R2Service } from '../platform/storage/r2/r2.service';
@@ -427,6 +428,33 @@ export class EvaluatorService {
     evaluationResult: EvaluationResult;
     rateLimitInfo: RateLimitInfo;
   }> {
+    const authResult = await this.authenticateAndCheckRateLimit(
+      authorization,
+      envId,
+    );
+
+    context['keyVersion'] = authResult.keyVersion;
+
+    const uniqueFlagKeys = [...new Set([flagKey])];
+    const evaluationResult = await this.evaluate(
+      uniqueFlagKeys[0] as string,
+      context,
+      envId,
+    );
+
+    return {
+      evaluationResult,
+      rateLimitInfo: authResult.rateLimitInfo,
+    };
+  }
+
+  private async authenticateAndCheckRateLimit(
+    authorization: string | undefined,
+    envId: string,
+  ): Promise<{
+    keyVersion: number;
+    rateLimitInfo: RateLimitInfo;
+  }> {
     let credentials: { keyId: string; secret: string };
 
     try {
@@ -496,13 +524,71 @@ export class EvaluatorService {
       throw new RateLimitExceededException(rateLimitInfo);
     }
 
-    context['keyVersion'] = resolved.keyVersion;
+    return {
+      keyVersion: resolved.keyVersion,
+      rateLimitInfo,
+    };
+  }
 
-    const evaluationResult = await this.evaluate(flagKey, context, envId);
+  async batchEvaluateAuthenticated(
+    flagKeys: string[],
+    context: EvaluationContext,
+    envId: string,
+    authorization: string | undefined,
+  ): Promise<{
+    results: Record<string, EvaluationResult>;
+    rateLimitInfo: RateLimitInfo;
+  }> {
+    const authResult = await this.authenticateAndCheckRateLimit(
+      authorization,
+      envId,
+    );
+
+    context['keyVersion'] = authResult.keyVersion;
+
+    const uniqueFlagKeys = [...new Set(flagKeys)];
+
+    const storageKey = await this.getActiveSnapshotKey(envId);
+
+    if (!storageKey) {
+      this.metricsService.incrementCacheMisses('evaluator');
+      this.metricsService.incrementCacheErrors('evaluator');
+
+      throw new NotFoundException(
+        `Active snapshot not found for environment: ${envId}`,
+      );
+    }
+
+    const { body: bodyUint8 } = await this.r2Service.getObject(storageKey);
+    const snapshot: Snapshot = parseSnapshot(
+      Buffer.from(bodyUint8).toString('utf8'),
+    );
+
+    if (snapshot.environment.id !== envId) {
+      throw new NotFoundException(
+        `Active snapshot not found for environment: ${envId}`,
+      );
+    }
+
+    const unknownFlagKeys = uniqueFlagKeys.filter(
+      (key) => !(key in snapshot.flags),
+    );
+
+    if (unknownFlagKeys.length > 0) {
+      throw new BadRequestException({
+        message: 'Unknown flag keys: ' + unknownFlagKeys.join(', '),
+      });
+    }
+
+    const results: Record<string, EvaluationResult> = {};
+
+    for (const key of uniqueFlagKeys) {
+      results[key] = evaluate(snapshot, context, key);
+    }
 
     return {
-      evaluationResult,
-      rateLimitInfo,
+      results,
+      rateLimitInfo: authResult.rateLimitInfo,
     };
   }
 }

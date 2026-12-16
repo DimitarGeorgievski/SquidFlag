@@ -7,6 +7,11 @@ import {
   jest,
 } from '@jest/globals';
 import { Test } from '@nestjs/testing';
+import {
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { parseEnv } from '../src/platform/config/env.schema';
 import { EvaluatorAppModule } from '../src/evaluator-app.module';
 import {
@@ -16,79 +21,100 @@ import {
 import {
   type EvaluationContext,
   evaluationResultSchema,
+  batchEvaluationResponseSchema,
 } from '@squidflag/contracts';
 import { EvaluatorService } from 'src/evaluator/evaluator.service';
 import { RedisService } from 'src/platform/redis/redis.service';
-import { UnauthorizedException } from '@nestjs/common';
 
+type RateLimitInfo = {
+  limit: number;
+  remaining: number;
+  resetAt: number;
+};
+
+type EvaluationResult = {
+  value: boolean;
+  reason: 'rule-match' | 'default-value';
+  ruleId?: string;
+};
+
+type AuthenticatedEvaluation = {
+  evaluationResult: EvaluationResult;
+  rateLimitInfo: RateLimitInfo;
+};
+
+type BatchAuthenticatedEvaluation = {
+  results: Record<string, EvaluationResult>;
+  rateLimitInfo: RateLimitInfo;
+};
 describe('EvaluatorController', () => {
   let app: NestFastifyApplication;
-  const evaluatorService = {
-    evaluate: jest.fn(
-      (flagKey: string, context: EvaluationContext, _envId: string) => {
-        if (flagKey === 'feature-a' && context.country === 'US') {
-          return {
-            value: true,
-            reason: 'rule-match' as const,
-            ruleId: 'rule-1',
-          };
-        }
-        if (flagKey === 'feature-a' && context.country === 'UK') {
-          return {
-            value: false,
-            reason: 'rule-match' as const,
-            ruleId: 'rule-1',
-          };
-        }
-        return {
-          value: false,
-          reason: 'default-value' as const,
-        };
-      },
-    ),
-    evaluateAuthenticated: jest.fn(
-      (
-        flagKey: string,
-        context: EvaluationContext,
-        envId: string,
-        authorization: string | undefined,
-      ) => {
-        if (!authorization || !authorization.startsWith('SdkKey ')) {
-          throw new UnauthorizedException(
-            'Missing or malformed SDK key authorization header',
-          );
-        }
-        const credentials = authorization.replace('SdkKey ', '');
-        const colonIndex = credentials.indexOf(':');
-        if (colonIndex < 1 || colonIndex === credentials.length - 1) {
-          throw new UnauthorizedException(
-            'Missing or malformed SDK key credentials',
-          );
-        }
-        const keyId = credentials.slice(0, colonIndex);
-        const secret = credentials.slice(colonIndex + 1);
-        if (!keyId || !secret) {
-          throw new UnauthorizedException('Missing SDK key ID or secret');
-        }
-        if (keyId === 'sk_test1234' && secret === 'secret1234') {
-          return {
-            evaluationResult: evaluatorService.evaluate(
-              flagKey,
-              context,
-              envId,
-            ),
-            rateLimitInfo: {
-              limit: 100,
-              remaining: 99,
-              resetAt: 1730000000,
-            },
-          };
-        }
-        throw new UnauthorizedException('Invalid or unauthorized SDK key');
-      },
-    ),
+
+  const rateLimitInfo = {
+    limit: 100,
+    remaining: 99,
+    resetAt: 1730000000,
   };
+
+  const evaluationResult = {
+    value: true,
+    reason: 'rule-match' as const,
+    ruleId: 'rule-1',
+  };
+
+  const secondEvaluationResult = {
+    value: false,
+    reason: 'default-value' as const,
+  };
+
+  const evaluatorService = {
+    evaluate:
+      jest.fn<
+        (
+          flagKey: string,
+          context: EvaluationContext,
+          envId: string,
+        ) => EvaluationResult
+      >(),
+
+    evaluateAuthenticated:
+      jest.fn<
+        (
+          flagKey: string,
+          context: EvaluationContext,
+          envId: string,
+          authorization: string | undefined,
+        ) => Promise<AuthenticatedEvaluation>
+      >(),
+
+    batchEvaluateAuthenticated:
+      jest.fn<
+        (
+          flagKeys: string[],
+          context: EvaluationContext,
+          envId: string,
+          authorization: string | undefined,
+        ) => Promise<BatchAuthenticatedEvaluation>
+      >(),
+  };
+
+  const validAuthorization = 'SdkKey sk_test1234:secret1234';
+
   beforeEach(async () => {
+    jest.clearAllMocks();
+    evaluatorService.evaluateAuthenticated.mockResolvedValue({
+      evaluationResult,
+      rateLimitInfo,
+    });
+
+    evaluatorService.batchEvaluateAuthenticated.mockResolvedValue({
+      results: {
+        'feature-a': evaluationResult,
+        'feature-b': secondEvaluationResult,
+      },
+      rateLimitInfo,
+    });
+
     const config = parseEnv({
       NODE_ENV: 'test',
       APP_ROLE: 'evaluator',
@@ -112,61 +138,421 @@ describe('EvaluatorController', () => {
         getClient: jest.fn(),
       })
       .compile();
-    jest.clearAllMocks();
+
     app = moduleRef.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter(),
     );
+
     await app.init();
   });
 
   afterEach(async () => {
-    if (app) await app.close();
+    if (app) {
+      await app.close();
+    }
   });
 
-  it('should handle POST /v1/evaluate with valid body and envId', async () => {
-    const result = await app.inject({
-      method: 'POST',
-      url: '/v1/evaluate?envId=env-001',
-      body: { flagKey: 'feature-a', context: { country: 'US' } },
-      headers: { authorization: 'SdkKey sk_test1234:secret1234' },
+  describe('POST /v1/evaluate', () => {
+    it('should evaluate a flag and return rate limit headers', async () => {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKey: 'feature-a',
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(200);
+
+      const body = evaluationResultSchema.parse(JSON.parse(result.body));
+
+      expect(body).toEqual(evaluationResult);
+      expect(result.headers['x-ratelimit-limit']).toBe('100');
+      expect(result.headers['x-ratelimit-remaining']).toBe('99');
+      expect(result.headers['x-ratelimit-reset']).toBe('1730000000');
+      expect(result.headers['retry-after']).toBeUndefined();
+
+      expect(evaluatorService.evaluateAuthenticated).toHaveBeenCalledWith(
+        'feature-a',
+        { country: 'US' },
+        'env-001',
+        validAuthorization,
+      );
     });
-    expect(result.statusCode).toBe(200);
-    expect(result.headers['x-ratelimit-limit']).toBe('100');
-    expect(result.headers['x-ratelimit-remaining']).toBe('99');
-    expect(result.headers['x-ratelimit-reset']).toBe('1730000000');
-    expect(result.headers['retry-after']).toBeUndefined();
-    expect(result.body).toBeDefined();
-    const body = evaluationResultSchema.parse(JSON.parse(result.body));
-    expect(body.value).toBe(true);
-    expect(body.reason).toBe('rule-match');
-    expect(evaluatorService.evaluate).toHaveBeenCalledWith(
-      'feature-a',
-      { country: 'US' },
-      'env-001',
-    );
+
+    it('should return the evaluator service result unchanged', async () => {
+      evaluatorService.evaluateAuthenticated.mockResolvedValueOnce({
+        evaluationResult: secondEvaluationResult,
+        rateLimitInfo,
+      });
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKey: 'feature-a',
+          context: { country: 'UK' },
+        },
+      });
+
+      expect(result.statusCode).toBe(200);
+
+      const body = evaluationResultSchema.parse(JSON.parse(result.body));
+
+      expect(body).toEqual(secondEvaluationResult);
+    });
+
+    it('should reject a request without flagKey', async () => {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(400);
+      expect(evaluatorService.evaluateAuthenticated).not.toHaveBeenCalled();
+    });
+
+    it('should reject a request with invalid body', async () => {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          not: 'valid',
+        },
+      });
+
+      expect(result.statusCode).toBe(400);
+      expect(evaluatorService.evaluateAuthenticated).not.toHaveBeenCalled();
+    });
+
+    it('should reject a request without envId', async () => {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKey: 'feature-a',
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(400);
+      expect(evaluatorService.evaluateAuthenticated).not.toHaveBeenCalled();
+    });
+
+    it('should reject a request without authorization', async () => {
+      evaluatorService.evaluateAuthenticated.mockRejectedValueOnce(
+        new UnauthorizedException(),
+      );
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=env-001',
+        payload: {
+          flagKey: 'feature-a',
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(401);
+      expect(evaluatorService.evaluateAuthenticated).toHaveBeenCalled();
+    });
+
+    it('should propagate unauthorized service errors', async () => {
+      evaluatorService.evaluateAuthenticated.mockRejectedValueOnce(
+        new UnauthorizedException('Invalid SDK key'),
+      );
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=env-001',
+        headers: {
+          authorization: 'SdkKey invalid:key',
+        },
+        payload: {
+          flagKey: 'feature-a',
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(401);
+    });
+
+    it('should propagate forbidden service errors', async () => {
+      evaluatorService.evaluateAuthenticated.mockRejectedValueOnce(
+        new ForbiddenException('SDK key does not have access'),
+      );
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKey: 'feature-a',
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(403);
+    });
+
+    it('should propagate not found service errors', async () => {
+      evaluatorService.evaluateAuthenticated.mockRejectedValueOnce(
+        new NotFoundException('Environment not found'),
+      );
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=nonexistent-env',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKey: 'feature-a',
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(404);
+    });
+
+    it('should reject context with too many keys', async () => {
+      const context: Record<string, string> = {};
+
+      for (let i = 0; i < 21; i++) {
+        context[`key-${i}`] = 'value';
+      }
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKey: 'feature-a',
+          context,
+        },
+      });
+
+      expect(result.statusCode).toBe(400);
+      expect(evaluatorService.evaluateAuthenticated).not.toHaveBeenCalled();
+    });
+
+    it('should reject context exceeding 5 KB', async () => {
+      const context: Record<string, string> = {};
+
+      for (let i = 0; i < 1000; i++) {
+        context[`key-${i}`] = 'value'.repeat(100);
+      }
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKey: 'feature-a',
+          context,
+        },
+      });
+
+      expect(result.statusCode).toBe(400);
+      expect(evaluatorService.evaluateAuthenticated).not.toHaveBeenCalled();
+    });
   });
 
-  it('should validate request body missing flagKey', async () => {
-    const result = await app.inject({
-      method: 'POST',
-      url: '/v1/evaluate?envId=env-001',
-      body: { context: { country: 'US' } },
+  describe('POST /v1/batch-evaluate', () => {
+    it('should evaluate multiple flags and return rate limit headers', async () => {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/batch-evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKeys: ['feature-a', 'feature-b'],
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(200);
+
+      const body = batchEvaluationResponseSchema.parse(JSON.parse(result.body));
+
+      expect(body.results).toEqual({
+        'feature-a': evaluationResult,
+        'feature-b': secondEvaluationResult,
+      });
+
+      expect(result.headers['x-ratelimit-limit']).toBe('100');
+      expect(result.headers['x-ratelimit-remaining']).toBe('99');
+      expect(result.headers['x-ratelimit-reset']).toBe('1730000000');
+
+      expect(evaluatorService.batchEvaluateAuthenticated).toHaveBeenCalledWith(
+        ['feature-a', 'feature-b'],
+        { country: 'US' },
+        'env-001',
+        validAuthorization,
+      );
     });
 
-    expect(result.statusCode).toBe(400);
-  });
+    it('should pass duplicate flag keys to the service without changing the request', async () => {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/batch-evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKeys: ['feature-a', 'feature-a', 'feature-b'],
+          context: { country: 'US' },
+        },
+      });
 
-  it('should pass through evaluator service results', async () => {
-    const result = await app.inject({
-      method: 'POST',
-      url: '/v1/evaluate?envId=env-001',
-      body: { flagKey: 'feature-a', context: { country: 'UK' } },
-      headers: { authorization: 'SdkKey sk_test1234:secret1234' },
+      expect(result.statusCode).toBe(200);
+
+      const body = batchEvaluationResponseSchema.parse(JSON.parse(result.body));
+
+      expect(Object.keys(body.results)).toEqual(['feature-a', 'feature-b']);
+
+      expect(evaluatorService.batchEvaluateAuthenticated).toHaveBeenCalledWith(
+        ['feature-a', 'feature-a', 'feature-b'],
+        { country: 'US' },
+        'env-001',
+        validAuthorization,
+      );
     });
 
-    expect(result.statusCode).toBe(200);
-    const body = evaluationResultSchema.parse(JSON.parse(result.body));
-    expect(body.reason).toBe('rule-match');
-    expect(body.value).toBe(false);
+    it('should reject an empty flagKeys array', async () => {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/batch-evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKeys: [],
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(400);
+      expect(
+        evaluatorService.batchEvaluateAuthenticated,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should reject more than 50 flag keys', async () => {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/batch-evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKeys: Array(51).fill('feature-a'),
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(400);
+      expect(
+        evaluatorService.batchEvaluateAuthenticated,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should reject a request without flagKeys', async () => {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/batch-evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(400);
+      expect(
+        evaluatorService.batchEvaluateAuthenticated,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should reject a request without envId', async () => {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/batch-evaluate',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKeys: ['feature-a'],
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(400);
+      expect(
+        evaluatorService.batchEvaluateAuthenticated,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should reject batch requests without authorization', async () => {
+      evaluatorService.batchEvaluateAuthenticated.mockRejectedValueOnce(
+        new UnauthorizedException(),
+      );
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/batch-evaluate?envId=env-001',
+        payload: {
+          flagKeys: ['feature-a'],
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(401);
+    });
+
+    it('should propagate batch service errors', async () => {
+      evaluatorService.batchEvaluateAuthenticated.mockRejectedValueOnce(
+        new NotFoundException('Environment not found'),
+      );
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/batch-evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKeys: ['feature-a'],
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(404);
+    });
   });
 });

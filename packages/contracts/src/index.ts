@@ -102,6 +102,21 @@ export const evaluationResultSchema = z.object({
   ruleId: z.string().optional(),
 });
 export type EvaluationResult = z.infer<typeof evaluationResultSchema>;
+
+export const batchEvaluationRequestSchema = z
+  .object({
+    flagKeys: z.array(flagKeySchema).min(1).max(50),
+    context: evaluationContextSchema,
+  })
+  .strict();
+
+export const batchEvaluationResponseSchema = z
+  .object({
+    results: z.record(flagKeySchema, evaluationResultSchema),
+  })
+  .strict();
+export type BatchEvaluationRequest = z.infer<typeof batchEvaluationRequestSchema>;
+export type BatchEvaluationResponse = z.infer<typeof batchEvaluationResponseSchema>;
 export type FlagType = 'BOOLEAN';
 export const FLAG_TYPE = {
   BOOLEAN: 'BOOLEAN' as const,
