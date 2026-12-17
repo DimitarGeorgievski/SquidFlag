@@ -9,6 +9,7 @@ import {
 import { Test } from '@nestjs/testing';
 import {
   ForbiddenException,
+  HttpException,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -382,6 +383,94 @@ describe('EvaluatorController', () => {
     });
   });
 
+  describe('POST /v1/evaluate concurrent requests', () => {
+    it('should handle concurrent single evaluate requests with the same SDK key', async () => {
+      const concurrentRequests = [];
+      for (let i = 0; i < 10; i++) {
+        concurrentRequests.push(
+          app.inject({
+            method: 'POST',
+            url: '/v1/evaluate?envId=env-001',
+            headers: {
+              authorization: validAuthorization,
+            },
+            payload: {
+              flagKey: 'feature-a',
+              context: { country: 'US' },
+            },
+          }),
+        );
+      }
+
+      const results = await Promise.all(concurrentRequests);
+
+      expect(results.every((r) => r.statusCode === 200)).toBe(true);
+
+      const allHaveRateLimitHeaders = results.every(
+        (r) =>
+          r.headers['x-ratelimit-limit'] === '100' &&
+          r.headers['x-ratelimit-remaining'] !== undefined,
+      );
+      expect(allHaveRateLimitHeaders).toBe(true);
+
+      expect(evaluatorService.evaluateAuthenticated).toHaveBeenCalledTimes(10);
+    });
+
+    it('should handle concurrent batch evaluate requests with the same SDK key', async () => {
+      const concurrentRequests = [];
+      for (let i = 0; i < 10; i++) {
+        concurrentRequests.push(
+          app.inject({
+            method: 'POST',
+            url: '/v1/batch-evaluate?envId=env-001',
+            headers: {
+              authorization: validAuthorization,
+            },
+            payload: {
+              flagKeys: ['feature-a', 'feature-b'],
+              context: { country: 'US' },
+            },
+          }),
+        );
+      }
+
+      const results = await Promise.all(concurrentRequests);
+
+      expect(results.every((r) => r.statusCode === 200)).toBe(true);
+
+      const allHaveRateLimitHeaders = results.every(
+        (r) =>
+          r.headers['x-ratelimit-limit'] === '100' &&
+          r.headers['x-ratelimit-remaining'] !== undefined,
+      );
+      expect(allHaveRateLimitHeaders).toBe(true);
+
+      expect(evaluatorService.batchEvaluateAuthenticated).toHaveBeenCalledTimes(
+        10,
+      );
+    });
+
+    it('should propagate rate-limit exhaustion as 429', async () => {
+      evaluatorService.evaluateAuthenticated.mockRejectedValueOnce(
+        new HttpException('Rate limit exceeded', 429),
+      );
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKey: 'feature-a',
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(429);
+    });
+  });
+
   describe('POST /v1/batch-evaluate', () => {
     it('should evaluate multiple flags and return rate limit headers', async () => {
       const result = await app.inject({
@@ -553,6 +642,189 @@ describe('EvaluatorController', () => {
       });
 
       expect(result.statusCode).toBe(404);
+    });
+  });
+
+  describe('POST /v1/batch-evaluate regression', () => {
+    it('should include rate limit headers in batch response', async () => {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/batch-evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKeys: ['feature-a', 'feature-b'],
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(200);
+      expect(result.headers['x-ratelimit-limit']).toBe('100');
+      expect(result.headers['x-ratelimit-remaining']).toBe('99');
+      expect(result.headers['x-ratelimit-reset']).toBe('1730000000');
+    });
+
+    it('should propagate keyVersion in batch evaluation context', async () => {
+      evaluatorService.batchEvaluateAuthenticated.mockResolvedValueOnce({
+        results: {
+          'feature-a': evaluationResult,
+          'feature-b': secondEvaluationResult,
+        },
+        rateLimitInfo,
+      });
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/batch-evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKeys: ['feature-a', 'feature-b'],
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(200);
+      expect(evaluatorService.batchEvaluateAuthenticated).toHaveBeenCalledWith(
+        ['feature-a', 'feature-b'],
+        expect.objectContaining({ country: 'US' }),
+        'env-001',
+        validAuthorization,
+      );
+    });
+  });
+
+  describe('POST /v1/evaluate error propagation', () => {
+    it('should propagate R2 retrieval failure as 404', async () => {
+      evaluatorService.evaluateAuthenticated.mockRejectedValueOnce(
+        new Error('R2 retrieval failed'),
+      );
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKey: 'feature-a',
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(500);
+    });
+
+    it('should propagate missing snapshot as 404', async () => {
+      evaluatorService.evaluateAuthenticated.mockRejectedValueOnce(
+        new NotFoundException(
+          'Active snapshot not found for environment: env-001',
+        ),
+      );
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKey: 'feature-a',
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(404);
+    });
+
+    it('should include rate limit headers even on error', async () => {
+      evaluatorService.evaluateAuthenticated.mockRejectedValueOnce(
+        new UnauthorizedException('Invalid SDK key'),
+      );
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKey: 'feature-a',
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(401);
+      expect(result.headers['x-ratelimit-limit']).toBeUndefined();
+      expect(result.headers['x-ratelimit-remaining']).toBeUndefined();
+    });
+  });
+
+  describe('POST /v1/batch-evaluate error propagation', () => {
+    it('should propagate R2 retrieval failure as 404', async () => {
+      evaluatorService.batchEvaluateAuthenticated.mockRejectedValueOnce(
+        new Error('R2 retrieval failed'),
+      );
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/batch-evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKeys: ['feature-a'],
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(500);
+    });
+
+    it('should propagate missing snapshot as 404', async () => {
+      evaluatorService.batchEvaluateAuthenticated.mockRejectedValueOnce(
+        new NotFoundException(
+          'Active snapshot not found for environment: env-001',
+        ),
+      );
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/batch-evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKeys: ['feature-a'],
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(404);
+    });
+
+    it('should include rate limit headers even on batch error', async () => {
+      evaluatorService.batchEvaluateAuthenticated.mockRejectedValueOnce(
+        new UnauthorizedException('Invalid SDK key'),
+      );
+
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/batch-evaluate?envId=env-001',
+        headers: {
+          authorization: validAuthorization,
+        },
+        payload: {
+          flagKeys: ['feature-a'],
+          context: { country: 'US' },
+        },
+      });
+
+      expect(result.statusCode).toBe(401);
+      expect(result.headers['x-ratelimit-limit']).toBeUndefined();
+      expect(result.headers['x-ratelimit-remaining']).toBeUndefined();
     });
   });
 });

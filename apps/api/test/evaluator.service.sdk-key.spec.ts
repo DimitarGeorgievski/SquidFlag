@@ -6,12 +6,17 @@ import {
   UnauthorizedException,
   ServiceUnavailableException,
   ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
-import { EvaluatorService } from 'src/evaluator/evaluator.service';
+import {
+  EvaluatorService,
+  RateLimitExceededException,
+} from 'src/evaluator/evaluator.service';
 import { type RateLimitService } from 'src/platform/rate-limit/rate-limit.service';
 import type { AppEnv } from 'src/platform/config/env.schema';
 import type { MetricsService } from 'src/platform/metrics/metrics.service';
 import { type AuthEventPublisher } from 'src/evaluator/auth-event-publisher';
+import { type EvaluationContext } from '@squidflag/contracts';
 
 const ENV_ID = '01934f2a-7b3c-7abc-8def-0123456789ab';
 const PROJECT_ID = '01934f2a-7b3c-7abc-8def-0123456789ac';
@@ -20,6 +25,7 @@ const SDK_KEY_ID = 'sk_test1234';
 const VALID_SECRET = 'a'.repeat(64);
 const INVALID_SECRET = 'b'.repeat(64);
 const PEPPER = 'p'.repeat(32);
+const STORAGE_KEY = `snapshots/${ENV_ID}/1.json`;
 const REDIS_KEY = `sdk-key:${SDK_KEY_ID}`;
 
 const mockEnv = {
@@ -85,9 +91,17 @@ function makeService(
   const redisClient = {
     status: options?.redisStatus ?? ('ready' as const),
     hget,
-    get: jest
-      .fn<() => Promise<string | null>>()
-      .mockResolvedValue(options?.reconciliationComplete ?? '1'),
+    get: jest.fn((key: string): Promise<string | null> => {
+      if (key === 'sdk-key:reconciliation:complete') {
+        return Promise.resolve(options?.reconciliationComplete ?? '1');
+      }
+
+      if (key === `active-snapshot:${ENV_ID}`) {
+        return Promise.resolve(STORAGE_KEY);
+      }
+
+      return Promise.resolve(null);
+    }),
     sismember: jest
       .fn<(key: string, member: string) => Promise<number>>()
       .mockResolvedValue(options?.revoked ?? 0),
@@ -104,6 +118,7 @@ function makeService(
       );
     }),
   };
+
   const redisService = {
     getClient: () => redisClient,
   } as unknown as RedisService;
@@ -112,24 +127,70 @@ function makeService(
     publish: jest.fn(),
   } as unknown as AuthEventPublisher;
 
-  const rateLimitService = {
-    checkRateLimit: jest.fn().mockImplementation(() => ({
+  const checkRateLimit = jest
+    .fn<RateLimitService['checkRateLimit']>()
+    .mockResolvedValue({
       allowed: true,
       remaining: 99,
       resetAt: 1730000000,
-    })),
+    });
+
+  const rateLimitService = {
+    checkRateLimit,
   } as unknown as RateLimitService;
+
+  const getObject = jest.fn<R2Service['getObject']>().mockResolvedValue({
+    body: Buffer.from(
+      JSON.stringify({
+        schemaVersion: 1,
+        environment: {
+          id: ENV_ID,
+          key: 'production',
+          version: 1,
+          draftRevision: 0,
+        },
+        flags: {
+          'feature-a': {
+            type: 'BOOLEAN',
+            enabled: true,
+            defaultValue: false,
+            rules: [
+              {
+                id: '01934f2a-7b3c-7abc-8def-0123456789ac',
+                priority: 10,
+                conditions: [
+                  { operator: 'equals', attribute: 'country', value: 'US' },
+                ],
+                value: true,
+              },
+            ],
+          },
+        },
+      }),
+    ),
+    checksum: 'abc123',
+  });
+
+  const r2Service = {
+    getObject,
+  } as unknown as R2Service;
 
   const service = new EvaluatorService(
     redisService,
-    {} as R2Service,
+    r2Service,
     {} as MetricsService,
     mockEnv,
     authEventPublisher,
     rateLimitService,
   );
 
-  return { service, hget };
+  return {
+    service,
+    hget,
+    redisClient,
+    checkRateLimit,
+    getObject,
+  };
 }
 
 describe('EvaluatorService SDK key resolution', () => {
@@ -222,6 +283,116 @@ describe('EvaluatorService SDK key resolution', () => {
       );
     });
   });
+
+  describe('rate limiting and batch evaluation', () => {
+    const authorization = `SdkKey ${SDK_KEY_ID}:${VALID_SECRET}`;
+
+    const validFields: KeyFields = {
+      secretHash: hashSecret(VALID_SECRET),
+      projectId: null,
+      environmentId: null,
+      organizationId: ORGANIZATION_ID,
+      version: '7',
+    };
+
+    it('throws RateLimitExceededException when the SDK key exceeds its rate limit', async () => {
+      const { service, checkRateLimit } = makeService(validFields);
+
+      checkRateLimit.mockResolvedValueOnce({
+        allowed: false,
+        remaining: 0,
+        resetAt: 1730000060,
+      });
+
+      const evaluateSpy = jest.spyOn(service, 'evaluate').mockResolvedValue({
+        value: true,
+        reason: 'default-value',
+      });
+
+      await expect(
+        service.evaluateAuthenticated('feature-a', {}, ENV_ID, authorization),
+      ).rejects.toBeInstanceOf(RateLimitExceededException);
+
+      expect(checkRateLimit).toHaveBeenCalledTimes(1);
+      expect(evaluateSpy).not.toHaveBeenCalled();
+    });
+
+    it('evaluates a batch with one authentication and one rate limit check', async () => {
+      const { service, checkRateLimit, redisClient, getObject } =
+        makeService(validFields);
+
+      const context: EvaluationContext = { country: 'US' };
+
+      const result = await service.batchEvaluateAuthenticated(
+        ['feature-a', 'feature-a'],
+        context,
+        ENV_ID,
+        authorization,
+      );
+
+      expect(result.results).toEqual({
+        'feature-a': {
+          value: true,
+          reason: 'rule-match',
+          ruleId: '01934f2a-7b3c-7abc-8def-0123456789ac',
+        },
+      });
+
+      expect(result.rateLimitInfo).toEqual({
+        limit: 100,
+        remaining: 99,
+        resetAt: 1730000000,
+      });
+
+      expect(context.keyVersion).toBe(7);
+      expect(checkRateLimit).toHaveBeenCalledTimes(1);
+
+      expect(redisClient.get).toHaveBeenCalledTimes(2);
+      expect(redisClient.get).toHaveBeenCalledWith(`active-snapshot:${ENV_ID}`);
+
+      expect(getObject).toHaveBeenCalledTimes(1);
+      expect(getObject).toHaveBeenCalledWith(STORAGE_KEY);
+    });
+
+    it('rejects the entire batch when at least one flag key is unknown', async () => {
+      const { service, checkRateLimit, getObject } = makeService(validFields);
+
+      await expect(
+        service.batchEvaluateAuthenticated(
+          ['feature-a', 'unknown-flag'],
+          { country: 'US' },
+          ENV_ID,
+          authorization,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(checkRateLimit).toHaveBeenCalledTimes(1);
+      expect(getObject).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects batch evaluation when the SDK key exceeds its rate limit', async () => {
+      const { service, checkRateLimit, getObject } = makeService(validFields);
+
+      checkRateLimit.mockResolvedValueOnce({
+        allowed: false,
+        remaining: 0,
+        resetAt: 1730000060,
+      });
+
+      await expect(
+        service.batchEvaluateAuthenticated(
+          ['feature-a'],
+          { country: 'US' },
+          ENV_ID,
+          authorization,
+        ),
+      ).rejects.toBeInstanceOf(RateLimitExceededException);
+
+      expect(checkRateLimit).toHaveBeenCalledTimes(1);
+      expect(getObject).not.toHaveBeenCalled();
+    });
+  });
+
   describe('resolveSdkKey', () => {
     it('accepts a valid organization-scoped key', async () => {
       const { service } = makeService({
