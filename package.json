@@ -17,6 +17,12 @@
   },
   "scripts": {
     "api": "npm run start:dev -w @squidflag/api",
+    "docker:prod:up": "docker compose --env-file infra/.env.prod -f infra/docker-compose.prod.yaml up -d",
+    "docker:prod:down": "docker compose --env-file infra/.env.prod -f infra/docker-compose.prod.yaml down",
+    "docker:prod:build": "docker compose --env-file infra/.env.prod -f infra/docker-compose.prod.yaml build",
+    "docker:prod:restart": "docker compose --env-file infra/.env.prod -f infra/docker-compose.prod.yaml restart",
+    "docker:prod:ps": "docker compose --env-file infra/.env.prod -f infra/docker-compose.prod.yaml ps",
+    "docker:prod:logs": "docker compose --env-file infra/.env.prod -f infra/docker-compose.prod.yaml logs -f",
     "dashboard": "npm run dev -w @squidflag/dashboard",
     "build:packages": "tsc -b packages/contracts packages/flag-engine packages/sdk",
     "lint": "npm run lint -w @squidflag/contracts && npm run lint -w @squidflag/flag-engine && npm run lint -w @squidflag/api && npm run lint -w @squidflag/dashboard && npm run lint -w @squidflag/sdk",
