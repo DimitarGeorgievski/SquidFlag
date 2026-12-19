@@ -1,0 +1,74 @@
+# Docker build context exclusions for SquidFlag monorepo
+
+# Node modules (installed per workspace)
+
+node_modules
+apps/api/node_modules
+apps/dashboard/node_modules
+packages/contracts/node_modules
+packages/flag-engine/node_modules
+packages/sdk/node_modules
+
+# Application distribution directories
+
+apps/api/dist
+apps/dashboard/.next
+
+# Next.js build outputs
+
+apps/dashboard/.next
+apps/dashboard/cache
+apps/dashboard/.cache
+
+# Test artifacts
+
+coverage
+**/coverage/**
+*.spec.ts
+*.e2e-spec.ts
+*.int-spec.ts
+
+# Local environment files
+
+.env
+.env.local
+.env.development.local
+.env.test
+.env.test.example
+.infra/.env
+infra/redis-tls/
+
+# Git and metadata
+
+.git
+.gitignore
+.gitattributes
+
+# IDE metadata
+
+.vscode
+.idea
+*.swp
+*.swo
+
+# Logs
+
+*.log
+logs/
+
+# Docker cache
+
+# These are managed by the build, not excluded here
+
+# Prisma related (kept accessible for Docker build)
+
+# Prisma schema and generated client are needed during build
+
+# but .prisma folder may be large; exclude if build handles it separately
+
+.prisma
+
+# Temporary and OS files
+
+.DS_Store
+Thumbs.db

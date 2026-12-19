@@ -21,7 +21,6 @@ CREATE DATABASE squidflag_test OWNER migrator;
 CREATE DATABASE squidflag_privilege_test OWNER migrator;
 SQL
 
--- Grant access to test databases
 psql \
   --username "$POSTGRES_USER" \
   --dbname squidflag_test \

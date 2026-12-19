@@ -4,5 +4,8 @@ dist/
 *.tsbuildinfo
 .env*
 !.env.example
+!.env.prod.example
 !.env.test.example
 CLAUDE.MD
+infra/redis-tls/
+infra/.env.prod

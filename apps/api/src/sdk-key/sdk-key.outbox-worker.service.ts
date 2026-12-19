@@ -78,11 +78,11 @@ export class SdkKeyOutboxWorkerService
     tx: Prisma.TransactionClient,
   ): Promise<void> {
     await tx.$queryRaw`
-      SELECT pg_advisory_xact_lock(
-        ${this.advisoryLockA},
-        ${this.advisoryLockB}
-      )
-    `;
+    SELECT pg_advisory_xact_lock(
+      ${this.advisoryLockA},
+      ${this.advisoryLockB}
+    ) IS NULL AS locked
+  `;
   }
 
   private async recoverExpiredClaims(): Promise<void> {

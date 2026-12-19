@@ -1,0 +1,102 @@
+name: squidflag-prod
+
+networks:
+  squidflag-net:
+    external: true
+    name: squidflag_default
+
+services:
+  api-evaluator:
+    image: ${API_IMAGE:-squidflag/api:latest}
+    container_name: api-evaluator
+    restart: unless-stopped
+    networks:
+      - squidflag-net
+    environment:
+      NODE_ENV: production
+      APP_ROLE: evaluator
+      HOST: 0.0.0.0
+      PORT: 3000
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL}
+      NODE_EXTRA_CA_CERTS: /certs/redis-ca.crt
+      R2_ENDPOINT: ${R2_ENDPOINT:?Set R2_ENDPOINT}
+      R2_BUCKET: ${R2_BUCKET:?Set R2_BUCKET}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?Set R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?Set R2_SECRET_ACCESS_KEY}
+      SDK_KEY_PEPPER: ${SDK_KEY_PEPPER:?Set SDK_KEY_PEPPER}
+      EVALUATOR_RATE_LIMIT_PER_MIN: ${EVALUATOR_RATE_LIMIT_PER_MIN:-100}
+      EVALUATOR_RATE_LIMIT_WINDOW_S: ${EVALUATOR_RATE_LIMIT_WINDOW_S:-60}
+    volumes:
+      - type: bind
+        source: ${REDIS_CA_CERT_PATH:?Set REDIS_CA_CERT_PATH}
+        target: /certs/redis-ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get('http://127.0.0.1:3000/health/live', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+
+  api-control:
+    image: ${API_IMAGE:-squidflag/api:latest}
+    container_name: api-control
+    restart: unless-stopped
+    ports:
+      - '4000:3000'
+    networks:
+      - squidflag-net
+    environment:
+      NODE_ENV: production
+      APP_ROLE: control
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      PLATFORM_OPERATOR_TOKEN: ${PLATFORM_OPERATOR_TOKEN:?Set PLATFORM_OPERATOR_TOKEN}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS}
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL}
+      NODE_EXTRA_CA_CERTS: /certs/redis-ca.crt
+      R2_ENDPOINT: ${R2_ENDPOINT:?Set R2_ENDPOINT}
+      R2_BUCKET: ${R2_BUCKET:?Set R2_BUCKET}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?Set R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?Set R2_SECRET_ACCESS_KEY}
+      SDK_KEY_PEPPER: ${SDK_KEY_PEPPER:?Set SDK_KEY_PEPPER}
+      EVALUATOR_RATE_LIMIT_PER_MIN: ${EVALUATOR_RATE_LIMIT_PER_MIN:-100}
+      EVALUATOR_RATE_LIMIT_WINDOW_S: ${EVALUATOR_RATE_LIMIT_WINDOW_S:-60}
+    volumes:
+      - type: bind
+        source: ${REDIS_CA_CERT_PATH:?Set REDIS_CA_CERT_PATH}
+        target: /certs/redis-ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get('http://127.0.0.1:3000/health/live', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+
+  dashboard:
+    image: ${DASHBOARD_IMAGE:-squidflag/dashboard:latest}
+    container_name: dashboard
+    restart: unless-stopped
+    networks:
+      - squidflag-net
+    environment:
+      NODE_ENV: production
+      PORT: 4001
+      HOSTNAME: 0.0.0.0
+    ports:
+      - '4001:4001'

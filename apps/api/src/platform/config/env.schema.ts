@@ -30,8 +30,8 @@ const baseEnvSchema = z.object({
   CORS_ORIGINS: z.string().optional(),
   SDK_KEY_PEPPER: z.string().min(32),
   JWT_SECRET: z.string().min(32).optional(),
-  EVALUATOR_RATE_LIMIT_PER_MIN: z.number().default(100),
-  EVALUATOR_RATE_LIMIT_WINDOW_S: z.number().default(60),
+  EVALUATOR_RATE_LIMIT_PER_MIN: z.coerce.number().default(100),
+  EVALUATOR_RATE_LIMIT_WINDOW_S: z.coerce.number().default(60),
 });
 const databaseUrlSchema = z
   .url('DATABASE_URL must be a valid URL')
@@ -90,10 +90,12 @@ function validateProductionConfig(env: z.infer<typeof roleEnvSchema>) {
   if (env.NODE_ENV !== 'production') return;
   if (!env.REDIS_URL.startsWith('rediss://'))
     throw new Error('Production requires a TLS-enabled REDIS_URL');
-  if (!env.CORS_ORIGINS?.trim())
-    throw new Error('CORS_ORIGINS is required in production');
-  if (env.CORS_ORIGINS.split(',').some((origin) => origin.trim() === '*'))
-    throw new Error('Wildcard CORS origins are not allowed in production');
+  if (env.APP_ROLE !== 'evaluator') {
+    if (!env.CORS_ORIGINS?.trim())
+      throw new Error('CORS_ORIGINS is required in production');
+    if (env.CORS_ORIGINS.split(',').some((origin) => origin.trim() === '*'))
+      throw new Error('Wildcard CORS origins are not allowed in production');
+  }
 }
 function parseCorsOrigins(value: string | undefined): string[] {
   if (!value?.trim()) return [];

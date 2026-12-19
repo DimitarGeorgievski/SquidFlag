@@ -3,9 +3,9 @@ import { dashboardEnv } from './src/lib/env';
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  output: 'standalone',
   env: {
     NEXT_PUBLIC_API_URL: dashboardEnv.NEXT_PUBLIC_API_URL,
   },
 };
-
 export default nextConfig;

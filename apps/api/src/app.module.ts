@@ -19,6 +19,7 @@ import { AuthEventPersistenceService } from './evaluator/auth-event-persistence.
 import { AuthEventWorker } from './evaluator/auth-event-worker.service';
 import { AuthEventDlqController } from './auth/auth-event-dlq.controller';
 import { PlatformOperatorGuard } from './auth/guards/platform-operator.guard';
+import { SdkKeyModule } from './sdk-key/sdk-key.module';
 
 @Module({})
 export class AppModule {
@@ -37,6 +38,7 @@ export class AppModule {
               EnvModule,
               AuthModule.register(config),
               FlagModule,
+              SdkKeyModule.register(config),
             ]),
         R2Module.register(config),
       ],

@@ -3,8 +3,8 @@ import { SdkError } from '../src/errors';
 import { FlagSdk } from '../src';
 import type { EvaluationResult, BatchEvaluationResponse } from '@squidflag/contracts';
 
-const mockSdkKey = 'sk_test_abc123def456abc123def456abc123def456abc123';
-const mockEnvId = 'env-001';
+const mockSdkKey = 'mock-sdk-key-for-tests-only';
+const mockEnvId = 'test-environment-001';
 
 const singleResult: EvaluationResult = {
   value: true,
