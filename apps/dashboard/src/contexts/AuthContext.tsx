@@ -1,7 +1,8 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { apiMe, login, register, type AuthResult } from '../lib/api';
+import { apiMe, login, register } from '../lib/api';
+import type { AuthResult } from '@/types/auth';
 
 type AuthState =
   | { kind: 'loading' }

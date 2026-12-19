@@ -98,5 +98,6 @@ services:
       NODE_ENV: production
       PORT: 4001
       HOSTNAME: 0.0.0.0
+      API_URL: ${API_URL:?Set API_URL}
     ports:
       - '4001:4001'

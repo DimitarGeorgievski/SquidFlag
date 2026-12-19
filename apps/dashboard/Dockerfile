@@ -12,8 +12,6 @@ FROM node:26-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-ARG NEXT_PUBLIC_API_URL=http://localhost:4000
-ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 RUN npm run build -w @squidflag/dashboard
 FROM node:26-alpine AS runner
 WORKDIR /app
@@ -24,6 +22,7 @@ RUN addgroup -S app && adduser -S -G app app
 COPY --chown=app:app --from=builder /app/apps/dashboard/.next/standalone ./
 COPY --chown=app:app --from=builder /app/apps/dashboard/.next/static ./apps/dashboard/.next/static
 COPY --chown=app:app --from=builder /app/apps/dashboard/public ./apps/dashboard/public
+COPY --chown=app:app --from=builder /app/apps/dashboard/entrypoint.mjs ./apps/dashboard/entrypoint.mjs
 USER app
 EXPOSE 4001
-CMD ["node", "apps/dashboard/server.js"]
+CMD ["node", "apps/dashboard/entrypoint.mjs"]
