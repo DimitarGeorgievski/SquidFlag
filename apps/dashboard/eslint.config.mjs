@@ -1,10 +1,21 @@
+import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
 
+const tsconfigRootDir = fileURLToPath(new URL('.', import.meta.url));
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: {
+      parserOptions: {
+        tsconfigRootDir,
+      },
+    },
+  },
   {
     files: ['src/**/*.{js,jsx,ts,tsx}'],
     rules: {

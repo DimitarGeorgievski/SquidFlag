@@ -7,5 +7,6 @@ dist/
 !.env.prod.example
 !.env.test.example
 CLAUDE.MD
+DESIGN.MD
 infra/redis-tls/
 infra/.env.prod

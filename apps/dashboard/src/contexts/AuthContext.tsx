@@ -14,6 +14,7 @@ type AuthContextValue = {
   state: AuthState;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -121,8 +122,19 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
   }, []);
 
+  const handleLogout = useCallback(async () => {
+    try {
+      await apiMe();
+      setState({ kind: 'unauthenticated', reason: 'logging out' });
+    } catch {
+      setState({ kind: 'unauthenticated', reason: 'session expired or failed to clear' });
+    }
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ state, login: handleLogin, register: handleRegister }}>
+    <AuthContext.Provider
+      value={{ state, login: handleLogin, register: handleRegister, logout: handleLogout }}
+    >
       {children}
     </AuthContext.Provider>
   );
