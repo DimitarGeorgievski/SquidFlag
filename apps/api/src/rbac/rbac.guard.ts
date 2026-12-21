@@ -27,7 +27,7 @@ export class OrgPermissionGuard {
       ORG_PERMISSION_KEY,
       [context.getHandler(), context.getClass()],
     );
-    if (!permission) return true;
+    if (!permission) throw new ForbiddenException('Insufficient permission');
     const request = context.switchToHttp().getRequest<OrgPermissionRequest>();
     const orgId = request.query?.orgId ?? request.params?.orgId;
     if (!orgId || !uuidRegex.test(orgId)) return false;

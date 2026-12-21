@@ -6,6 +6,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { CsrfGuard } from './guards/csrf.guard';
+import { RoleGuard } from './guards/role.guard';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { PrismaModule } from '../platform/database/prisma.module';
 import type { AppEnv } from '../platform/config/env.schema';
@@ -37,6 +38,7 @@ export class AuthModule {
         AuthService,
         JwtAuthGuard,
         CsrfGuard,
+        RoleGuard,
         { provide: APP_GUARD, useClass: JwtAuthGuard },
         { provide: APP_GUARD, useClass: CsrfGuard },
         { provide: APP_ENV, useValue: config },

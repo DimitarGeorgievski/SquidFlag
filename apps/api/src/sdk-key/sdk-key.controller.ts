@@ -1,9 +1,19 @@
-import { Controller, Post, Get, Body, Param, Query } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { SdkKeyService } from './sdk-key.service';
 import { CreateSdkKeyDto } from './dto/create-skey.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequireOrgPermission } from '../rbac/org-permission.decorator';
+import { OrgPermissionGuard } from '../rbac/rbac.guard';
 
+@UseGuards(OrgPermissionGuard)
 @Controller('sdk-keys')
 export class SdkKeyController {
   constructor(private readonly service: SdkKeyService) {}

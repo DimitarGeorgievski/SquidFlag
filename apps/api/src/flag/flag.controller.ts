@@ -21,11 +21,10 @@ import { CreateRuleDto } from './dto/create-rule.dto';
 import { UpdateRuleDto } from './dto/update-rule.dto';
 import { RevertDraftDto } from './dto/update-flag.dto';
 import { RequireOrgPermission } from 'src/rbac/org-permission.decorator';
-import { OrganizationGuard } from 'src/rbac/organization.guard';
 import { OrgPermissionGuard } from 'src/rbac/rbac.guard';
 
 @Controller('flags')
-@UseGuards(OrganizationGuard, OrgPermissionGuard)
+@UseGuards(OrgPermissionGuard)
 export class FlagController {
   constructor(private readonly service: FlagService) {}
 

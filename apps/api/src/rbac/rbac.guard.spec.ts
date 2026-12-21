@@ -29,10 +29,11 @@ beforeEach(() => {
 });
 
 describe('OrgPermissionGuard — no permission metadata set', () => {
-  it('should allow access when no permission metadata is set', async () => {
+  it('should deny access when no permission metadata is set', async () => {
     mockReflector.getAllAndOverride.mockReturnValue(undefined);
-    const result = await guard.canActivate(createMockExecutionContext());
-    expect(result).toBe(true);
+    await expect(
+      guard.canActivate(createMockExecutionContext()),
+    ).rejects.toThrow(ForbiddenException);
     expect(mockPrismaService.membership.findUnique.mock.calls).toHaveLength(0);
   });
 });

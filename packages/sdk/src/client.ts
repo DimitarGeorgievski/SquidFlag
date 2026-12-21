@@ -97,7 +97,6 @@ export class FlagSdk {
       throw new SdkError('INVALID_FLAG_KEY', 'At least one flag key is required');
     }
 
-    // Deduplicate flag keys while preserving order (matching API behavior)
     const uniqueFlagKeys: string[] = [];
     const seen = new Set<string>();
     for (const key of flagKeys) {
@@ -144,7 +143,6 @@ export class FlagSdk {
 
       const fetchResult: Response = await fetch(url.toString(), init);
 
-      // Handle non-success status codes
       if (!fetchResult.ok) {
         const errorBody = await this.parseErrorResponse(fetchResult);
         throw new SdkError(
@@ -156,24 +154,20 @@ export class FlagSdk {
       const data: T = (await fetchResult.json()) as T;
       return data;
     } catch (error) {
-      // Re-throw SDK errors as-is
       if (error instanceof SdkError) {
         throw error;
       }
 
-      // Handle AbortError (timeout)
       if (error instanceof DOMException && error.name === 'AbortError') {
         throw new SdkError('REQUEST_TIMEOUT', `Request timed out after ${this.timeout}ms`);
       }
 
-      // Handle network errors
       if (error instanceof Error) {
         throw new SdkError('NETWORK_ERROR', 'Failed to communicate with SquidFlag API');
       }
 
       throw new SdkError('UNKNOWN_ERROR', 'Something happened try again');
     } finally {
-      // Ensure timeout resources are cleaned up
       clearTimeout(timeoutId);
       controller.abort();
     }
