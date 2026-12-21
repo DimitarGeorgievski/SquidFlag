@@ -24,6 +24,7 @@ const baseEnvSchema = z.object({
     })
     .optional(),
   R2_BUCKET: z.string().trim().min(1).optional(),
+  SENTRY_DSN: z.url().optional(),
   R2_ACCESS_KEY_ID: z.string().trim().min(1).optional(),
   R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   DATABASE_URL: z.string().trim().min(1).optional(),

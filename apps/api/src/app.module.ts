@@ -20,6 +20,7 @@ import { AuthEventWorker } from './evaluator/auth-event-worker.service';
 import { AuthEventDlqController } from './auth/auth-event-dlq.controller';
 import { PlatformOperatorGuard } from './auth/guards/platform-operator.guard';
 import { SdkKeyModule } from './sdk-key/sdk-key.module';
+import { SentryModule } from '@sentry/nestjs/setup';
 
 @Module({})
 export class AppModule {
@@ -28,6 +29,7 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [
+        SentryModule.forRoot(),
         LoggerModule.forRoot(createPinoConfig(config)),
         RedisModule.register(config),
         ...(isEvaluator

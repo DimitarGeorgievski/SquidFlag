@@ -8,13 +8,14 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { RateLimitExceededException } from 'src/evaluator/evaluator.service';
 import { PinoLogger } from 'nestjs-pino';
+import { SentryExceptionCaptured } from '@sentry/nestjs';
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   constructor(private readonly logger: PinoLogger) {
     this.logger.setContext(GlobalExceptionFilter.name);
   }
-
+  @SentryExceptionCaptured()
   catch(exception: Error, host: ArgumentsHost): void {
     const http = host.switchToHttp();
     const response = http.getResponse<FastifyReply>();

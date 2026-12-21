@@ -96,3 +96,7 @@ jobs:
 
       - name: Run checks and all tests
         run: npm run check
+      - name: Build dashboard
+        run: npm run build -w @squidflag/dashboard
+        env:
+        SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
