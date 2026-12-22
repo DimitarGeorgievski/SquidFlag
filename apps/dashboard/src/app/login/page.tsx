@@ -43,20 +43,20 @@ export default function LoginPage() {
       onSubmit: loginSchema,
     },
     onSubmit: async ({ value }) => {
-      setServerError(null);
+      let loginSucceeded = false;
 
       try {
         await authLogin(value.email, value.password);
+        loginSucceeded = true;
       } catch {
         setServerError('Invalid email or password');
       }
-      redirect('/dashboard');
+
+      if (loginSucceeded) {
+        redirect('/');
+      }
     },
   });
-
-  if (state.kind === 'authenticated') {
-    redirect('/');
-  }
 
   return (
     <main className="min-h-screen bg-background antialiased">

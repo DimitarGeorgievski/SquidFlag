@@ -34,7 +34,7 @@ const defaultValues: RegisterFormValues = {
 };
 
 export default function RegisterPage() {
-  const { state, register: authRegister } = useAuth();
+  const { register: authRegister } = useAuth();
   const [serverError, setServerError] = useState<string | null>(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [passwordConfirmationVisible, setPasswordConfirmationVisible] = useState(false);
@@ -53,14 +53,9 @@ export default function RegisterPage() {
         setServerError('Registration failed. Please try again.');
         return;
       }
-
-      redirect('/dashboard');
+      redirect('/login');
     },
   });
-
-  if (state.kind === 'authenticated') {
-    return null;
-  }
 
   return (
     <main className="min-h-screen bg-background antialiased">

@@ -1,4 +1,6 @@
+import axios from 'axios';
 import type { AuthResponse, AuthResult, AuthUser, RefreshOutcome } from '../types/auth';
+import { axiosClient } from './axiosClient';
 
 const getApiBase = (): string => {
   const apiUrl = window.__SQUIDFLAG_CONFIG__?.apiUrl;
@@ -9,174 +11,196 @@ const getApiBase = (): string => {
 
   return apiUrl;
 };
+
+const getStatus = (error: unknown): number | undefined => {
+  if (!axios.isAxiosError(error)) return undefined;
+  return error.response?.status;
+};
+
+const isAuthUser = (value: unknown): value is AuthUser => {
+  if (typeof value !== 'object' || value === null) return false;
+
+  return (
+    'id' in value &&
+    typeof value.id === 'string' &&
+    'email' in value &&
+    typeof value.email === 'string'
+  );
+};
+
+const getUserResult = (value: unknown): AuthResult => {
+  if (!isAuthUser(value)) {
+    return { kind: 'unauthenticated', reason: 'invalid-user' };
+  }
+
+  return { kind: 'success', user: value };
+};
+
+const getApiError = (error: unknown): AuthResult => {
+  const status = getStatus(error);
+
+  if (status === undefined) {
+    return { kind: 'error', reason: 'network-error' };
+  }
+
+  if (status >= 500) {
+    return { kind: 'error', reason: 'api-unavailable: 5xx' };
+  }
+
+  if (status === 401) {
+    return { kind: 'unauthenticated', reason: 'not-authenticated' };
+  }
+
+  return { kind: 'error', reason: 'unexpected-response' };
+};
+
 async function refreshRotation(): Promise<RefreshOutcome> {
   try {
-    const res = await fetch(`${getApiBase()}/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-    });
+    await axiosClient.post(`${getApiBase()}/auth/refresh`);
 
-    if (res.ok) return { kind: 'success' };
-    if (res.status >= 500) return { kind: '5xx', statusCode: res.status };
-    if (res.status === 401 || res.status === 403) {
-      return { kind: 'unauthenticated', reason: 'refresh-token-invalid' };
+    return { kind: 'success' };
+  } catch (error) {
+    const status = getStatus(error);
+
+    if (status === 401 || status === 403 || status === 409) {
+      return {
+        kind: 'unauthenticated',
+        reason: 'refresh-token-invalid',
+      };
     }
-    return { kind: 'network-error' };
-  } catch {
+
+    if (status !== undefined && status >= 500) {
+      return { kind: '5xx', statusCode: status };
+    }
+
     return { kind: 'network-error' };
   }
 }
 
-async function apiMe(): Promise<AuthResult> {
+async function requestCurrentUser(): Promise<AuthResult> {
   try {
-    const response = await fetch(`${getApiBase()}/auth/me`, {
-      credentials: 'include',
-    });
+    const response = await axiosClient.get<AuthUser>(`${getApiBase()}/auth/me`);
 
-    if (response.ok) {
-      const user = (await response.json()) as AuthUser;
+    return getUserResult(response.data);
+  } catch (error) {
+    return getApiError(error);
+  }
+}
 
-      if (user) return { kind: 'success', user };
-      return { kind: 'unauthenticated', reason: 'invalid-user' };
-    }
+async function recoverSession(): Promise<AuthResult> {
+  const recheck = await requestCurrentUser();
 
-    if (response.status === 401) {
-      if (typeof navigator !== 'undefined' && 'locks' in navigator) {
-        try {
-          return await navigator.locks.request('squidflag-auth', async (): Promise<AuthResult> => {
-            const recheck = await fetch(`${getApiBase()}/auth/me`, {
-              credentials: 'include',
-            });
+  if (recheck.kind !== 'unauthenticated') {
+    return recheck;
+  }
 
-            if (recheck.ok) {
-              const user = (await recheck.json()) as AuthUser;
+  if (recheck.reason !== 'not-authenticated') {
+    return recheck;
+  }
 
-              if (user) return { kind: 'success', user };
-              return { kind: 'unauthenticated', reason: 'invalid-user' };
-            }
+  const refresh = await refreshRotation();
 
-            if (recheck.status === 401) {
-              const refresh = await refreshRotation();
+  if (refresh.kind === 'unauthenticated') {
+    return {
+      kind: 'unauthenticated',
+      reason: refresh.reason,
+    };
+  }
 
-              if (refresh.kind === 'success') {
-                const retry = await fetch(`${getApiBase()}/auth/me`, {
-                  credentials: 'include',
-                });
+  if (refresh.kind === '5xx') {
+    return {
+      kind: 'error',
+      reason: 'api-unavailable: 5xx',
+    };
+  }
 
-                if (retry.ok) {
-                  const user = (await retry.json()) as AuthUser;
+  if (refresh.kind === 'network-error') {
+    return {
+      kind: 'error',
+      reason: 'network-error',
+    };
+  }
 
-                  if (user) return { kind: 'success', user };
-                  return { kind: 'unauthenticated', reason: 'invalid-user' };
-                }
+  return requestCurrentUser();
+}
 
-                if (retry.status >= 500) {
-                  return { kind: 'error', reason: 'api-unavailable: 5xx' };
-                }
+async function apiMe(): Promise<AuthResult> {
+  const initial = await requestCurrentUser();
 
-                if (!retry.ok) {
-                  return { kind: 'error', reason: 'network-error' };
-                }
+  if (initial.kind !== 'unauthenticated') {
+    return initial;
+  }
 
-                return { kind: 'unauthenticated', reason: 'invalid-user' };
-              }
+  if (initial.reason !== 'not-authenticated') {
+    return initial;
+  }
 
-              if (refresh.kind === 'unauthenticated') {
-                return { kind: 'unauthenticated', reason: refresh.reason };
-              }
+  if (typeof navigator === 'undefined' || !('locks' in navigator)) {
+    return {
+      kind: 'coordination-error',
+      reason: 'locks-unavailable',
+    };
+  }
 
-              return {
-                kind: 'error',
-                reason: refresh.kind === '5xx' ? 'api-unavailable: 5xx' : 'network-error',
-              };
-            }
-
-            if (recheck.status >= 500) {
-              return { kind: 'error', reason: 'api-unavailable: 5xx' };
-            }
-
-            if (!recheck.ok) {
-              return { kind: 'error', reason: 'network-error' };
-            }
-
-            return { kind: 'unauthenticated', reason: 'unexpected' };
-          });
-        } catch (lockError) {
-          return { kind: 'coordination-error', reason: String(lockError) };
-        }
-      }
-      return { kind: 'coordination-error', reason: 'locks-unavailable' };
-    }
-
-    if (response.status >= 500) {
-      return { kind: 'error', reason: 'api-unavailable: 5xx' };
-    }
-    if (response.status === 0) {
-      return { kind: 'error', reason: 'network-error' };
-    }
-    return { kind: 'unauthenticated', reason: 'non-401-4xx' };
-  } catch {
-    return { kind: 'error', reason: 'network-error' };
+  try {
+    return await navigator.locks.request('squidflag-auth', async (): Promise<AuthResult> =>
+      recoverSession(),
+    );
+  } catch (error) {
+    return {
+      kind: 'coordination-error',
+      reason: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 
 async function login(email: string, password: string): Promise<AuthResult> {
   try {
-    const res = await fetch(`${getApiBase()}/auth/login`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+    const response = await axiosClient.post<AuthResponse>(`${getApiBase()}/auth/login`, {
+      email,
+      password,
     });
-    if (res.ok) {
-      const data = (await res.json()) as AuthResponse;
-      return { kind: 'success', user: data.user };
-    }
-    if (res.status === 401) {
-      return { kind: 'unauthenticated', reason: 'not-authenticated' };
-    }
-    if (res.status >= 400 && res.status < 500) {
-      return { kind: 'error', reason: 'unexpected-response' };
-    }
-    if (res.status >= 500) {
-      return { kind: 'error', reason: 'api-unavailable: 5xx' };
-    }
-    return { kind: 'error', reason: 'network-error' };
-  } catch {
-    return { kind: 'error', reason: 'network-error' };
+
+    return getUserResult(response.data?.user);
+  } catch (error) {
+    return getApiError(error);
   }
 }
-
+async function logout(): Promise<void> {
+  await axiosClient.post(`${getApiBase()}/auth/logout`);
+}
 async function register(email: string, password: string): Promise<AuthResult> {
   try {
-    const res = await fetch(`${getApiBase()}/auth/register`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+    const response = await axiosClient.post<AuthResponse>(`${getApiBase()}/auth/register`, {
+      email,
+      password,
     });
 
-    if (res.ok) {
-      const data = (await res.json()) as AuthResponse;
-      return { kind: 'success', user: data.user };
+    return getUserResult(response.data?.user);
+  } catch (error) {
+    const status = getStatus(error);
+
+    if (status === 409) {
+      return { kind: 'error', reason: 'already-exists' };
     }
 
-    if (res.status === 409) {
-      return { kind: 'unauthenticated', reason: 'not authenticated' };
-    }
-
-    if (res.status >= 400 && res.status < 500) {
-      return { kind: 'error', reason: 'unexpected-response' };
-    }
-
-    if (res.status >= 500) {
+    if (status !== undefined && status >= 500) {
       return { kind: 'error', reason: 'api-unavailable: 5xx' };
     }
 
-    return { kind: 'error', reason: 'network-error' };
-  } catch {
-    return { kind: 'error', reason: 'network-error' };
+    if (status === undefined) {
+      return { kind: 'error', reason: 'network-error' };
+    }
+
+    if (status === 401 || status === 403) {
+      return {
+        kind: 'unauthenticated',
+        reason: 'not-authenticated',
+      };
+    }
+
+    return { kind: 'error', reason: 'unexpected-response' };
   }
 }
 
-export { refreshRotation, apiMe, login, register };
+export { refreshRotation, apiMe, login, register, logout };

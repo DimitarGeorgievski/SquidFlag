@@ -1,12 +1,13 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { apiMe, login, register } from '../lib/api';
-import type { AuthResult } from '@/types/auth';
+import { createContext, useContext, useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiMe, login, register, logout as apiLogout } from '../lib/api';
+import type { AuthResult, AuthUser } from '@/types/auth';
 
 type AuthState =
   | { kind: 'loading' }
-  | { kind: 'authenticated'; user: { id: string; email: string } }
+  | { kind: 'authenticated'; user: AuthUser }
   | { kind: 'unauthenticated'; reason: string }
   | { kind: 'error'; reason: string };
 
@@ -17,123 +18,104 @@ type AuthContextValue = {
   logout: () => Promise<void>;
 };
 
+const AUTH_QUERY_KEY = ['auth', 'me'] as const;
+
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export const useAuth = (): AuthContextValue => {
   const ctx = useContext(AuthContext);
+
   if (!ctx) {
     throw new Error('useAuth must be used within an AuthProvider');
   }
+
   return ctx;
 };
 
+const getAuthError = (result: AuthResult): Error => {
+  switch (result.kind) {
+    case 'unauthenticated':
+      return new Error(result.reason);
+    case 'error':
+      return new Error(result.reason);
+    case 'coordination-error':
+      return new Error(`coordination-error: ${result.reason}`);
+    case 'success':
+      return new Error('Unexpected authentication state');
+  }
+};
+
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
-  const [state, setState] = useState<AuthState>({ kind: 'loading' });
+  const queryClient = useQueryClient();
 
-  useEffect(() => {
-    let cancelled = false;
-    const initializeSession = async () => {
-      try {
-        const result: AuthResult = await apiMe();
+  const { data, isPending, isError, error } = useQuery({
+    queryKey: AUTH_QUERY_KEY,
+    queryFn: async () => {
+      const result = await apiMe();
 
-        if (cancelled) return;
-
-        switch (result.kind) {
-          case 'success': {
-            setState({ kind: 'authenticated', user: result.user });
-            break;
-          }
-          case 'unauthenticated': {
-            setState({ kind: 'unauthenticated', reason: result.reason });
-            break;
-          }
-          case 'error': {
-            setState({ kind: 'error', reason: result.reason });
-            break;
-          }
-          case 'coordination-error': {
-            setState({ kind: 'error', reason: `coordination-error: ${result.reason}` });
-            break;
-          }
-        }
-      } catch (e) {
-        if (cancelled) return;
-        setState({ kind: 'error', reason: `unexpected-error: ${String(e)}` });
+      if (result.kind === 'success') {
+        return result.user;
       }
-    };
 
-    void initializeSession();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const handleLogin = useCallback(async (email: string, password: string) => {
-    try {
-      const result: AuthResult = await login(email, password);
-      switch (result.kind) {
-        case 'success': {
-          setState({ kind: 'authenticated', user: result.user });
-          break;
-        }
-        case 'unauthenticated': {
-          setState({ kind: 'unauthenticated', reason: result.reason });
-          break;
-        }
-        case 'error': {
-          setState({ kind: 'error', reason: result.reason });
-          break;
-        }
-        case 'coordination-error': {
-          setState({ kind: 'error', reason: `coordination-error: ${result.reason}` });
-          break;
-        }
+      if (result.kind === 'unauthenticated') {
+        return null;
       }
-    } catch (e) {
-      setState({ kind: 'error', reason: `unexpected-error: ${String(e)}` });
-    }
-  }, []);
 
-  const handleRegister = useCallback(async (email: string, password: string) => {
-    try {
-      const result: AuthResult = await register(email, password);
+      throw getAuthError(result);
+    },
+  });
 
-      switch (result.kind) {
-        case 'success': {
-          setState({ kind: 'authenticated', user: result.user });
-          break;
-        }
-        case 'unauthenticated': {
-          setState({ kind: 'unauthenticated', reason: result.reason });
-          break;
-        }
-        case 'error': {
-          setState({ kind: 'error', reason: result.reason });
-          break;
-        }
-        case 'coordination-error': {
-          setState({ kind: 'error', reason: `coordination-error: ${result.reason}` });
-          break;
-        }
+  const handleLogin = useCallback(
+    async (email: string, password: string) => {
+      const result = await login(email, password);
+
+      if (result.kind !== 'success') {
+        throw getAuthError(result);
       }
-    } catch (e) {
-      setState({ kind: 'error', reason: `unexpected-error: ${String(e)}` });
-    }
-  }, []);
+
+      queryClient.setQueryData(AUTH_QUERY_KEY, result.user);
+    },
+    [queryClient],
+  );
+
+  const handleRegister = useCallback(
+    async (email: string, password: string) => {
+      const result = await register(email, password);
+
+      if (result.kind !== 'success') {
+        throw getAuthError(result);
+      }
+
+      queryClient.setQueryData(AUTH_QUERY_KEY, result.user);
+    },
+    [queryClient],
+  );
 
   const handleLogout = useCallback(async () => {
-    try {
-      await apiMe();
-      setState({ kind: 'unauthenticated', reason: 'logging out' });
-    } catch {
-      setState({ kind: 'unauthenticated', reason: 'session expired or failed to clear' });
-    }
-  }, []);
+    await apiLogout();
+    queryClient.clear();
+  }, [queryClient]);
+
+  let state: AuthState;
+
+  if (isPending) {
+    state = { kind: 'loading' };
+  } else if (isError) {
+    state = { kind: 'error', reason: error.message };
+  } else if (data) {
+    state = { kind: 'authenticated', user: data };
+  } else {
+    state = { kind: 'unauthenticated', reason: 'not-authenticated' };
+  }
 
   return (
     <AuthContext.Provider
-      value={{ state, login: handleLogin, register: handleRegister, logout: handleLogout }}
+      value={{
+        state,
+        login: handleLogin,
+        register: handleRegister,
+        logout: handleLogout,
+      }}
     >
       {children}
     </AuthContext.Provider>
