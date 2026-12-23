@@ -95,11 +95,11 @@ export class AuthController {
   @Get('me')
   @UseGuards(JwtAuthGuard)
   @ApiCookieAuth('access_token')
-  @ApiOperation({ summary: 'Get current user' })
-  @ApiResponse({ status: 200, example: authResponseExample })
+  @ApiOperation({ summary: 'Get current user and organization memberships' })
+  @ApiResponse({ status: 200 })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @HttpCode(HttpStatus.OK)
   me(@CurrentUser() user: { sub: string; email: string }) {
-    return { user: { id: user.sub, email: user.email } };
+    return this.authService.getCurrentUser(user.sub);
   }
 }

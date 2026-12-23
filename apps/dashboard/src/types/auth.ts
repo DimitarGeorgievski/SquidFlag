@@ -17,3 +17,15 @@ export type AuthResult =
   | { kind: 'unauthenticated'; reason: string }
   | { kind: 'error'; reason: string }
   | { kind: 'coordination-error'; reason: string };
+  
+export type OrganizationMembership = {
+  organizationId: string;
+  organizationName: string;
+  organizationSlug: string;
+  role: 'OWNER' | 'ADMIN' | 'EDITOR' | 'VIEWER';
+};
+
+export type AuthMeResponse = {
+  user: AuthUser;
+  memberships: OrganizationMembership[];
+};

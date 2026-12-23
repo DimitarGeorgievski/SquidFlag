@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Script from 'next/script';
 import './globals.css';
-import { Providers } from './providers';
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
+import { Providers } from './providers';
 
 export const metadata: Metadata = {
   title: 'SquidFlag',
@@ -17,10 +17,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}>
-      <head>
+      <body className="min-h-full bg-background">
         <Script src="/runtime-config.js" strategy="beforeInteractive" />
-      </head>
-      <body className="min-h-full flex flex-col">
         <Providers>{children}</Providers>
       </body>
     </html>

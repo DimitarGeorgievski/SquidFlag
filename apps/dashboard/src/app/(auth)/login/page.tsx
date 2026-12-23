@@ -33,7 +33,7 @@ const defaultValues: LoginFormValues = {
 };
 
 export default function LoginPage() {
-  const { state, login: authLogin } = useAuth();
+  const { login: authLogin } = useAuth();
   const [serverError, setServerError] = useState<string | null>(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
 

@@ -92,8 +92,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   );
 
   const handleLogout = useCallback(async () => {
-    await apiLogout();
-    queryClient.clear();
+    try {
+      await apiLogout();
+    } finally {
+      queryClient.clear();
+    }
   }, [queryClient]);
 
   let state: AuthState;

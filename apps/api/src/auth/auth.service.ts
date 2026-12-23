@@ -59,7 +59,53 @@ export class AuthService {
     const { token, tokenHash } = this.createRefreshToken();
     return { token, tokenHash, familyId };
   }
+  async getCurrentUser(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        disabledAt: true,
+        memberships: {
+          where: {
+            organization: {
+              archivedAt: null,
+            },
+          },
+          select: {
+            organizationId: true,
+            role: true,
+            organization: {
+              select: {
+                name: true,
+                slug: true,
+              },
+            },
+          },
+          orderBy: {
+            createdAt: 'asc',
+          },
+        },
+      },
+    });
 
+    if (!user || user?.disabledAt) {
+      throw new UnauthorizedException('User not found or disabled');
+    }
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+      },
+      memberships: user.memberships.map((membership) => ({
+        organizationId: membership.organizationId,
+        organizationName: membership.organization.name,
+        organizationSlug: membership.organization.slug,
+        role: membership.role,
+      })),
+    };
+  }
   async rotateRefreshToken(
     tokenHash: string,
   ): Promise<{ newTokenPlain: string; newTokenHash: string }> {
