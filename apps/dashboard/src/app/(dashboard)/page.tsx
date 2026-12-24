@@ -1,69 +1,113 @@
-import Image from 'next/image';
+'use client';
+
+import { FolderKanban, Flag, Globe, RefreshCw } from 'lucide-react';
+
+import { DashboardPageHeader } from '@/components/ui/dashboard/dashboardPageHeader';
+import { DashboardStatCard } from '@/components/ui/dashboard/dashboardStatCard';
+import { DashboardSection } from '@/components/ui/dashboard/dashboardSection';
+import { DashboardEmptyState } from '@/components/ui/dashboard/dashboardEmptyState';
+import { DashboardLoadingState } from '@/components/ui/dashboard/dashboardLoadingState';
+import { DashboardErrorState } from '@/components/ui/dashboard/dashboardErrorState';
+import { useDashboardOverview } from '@/hooks/use-dashboard-overview';
+import { DashboardStatGrid } from '@/components/ui/dashboard/dashboardStatGrid';
+import Link from 'next/link';
 
 export default function Home() {
+  const { projects, stats, isLoading, isError, refetch } = useDashboardOverview();
+
+  if (isLoading) {
+    return <DashboardLoadingState />;
+  }
+
+  if (isError) {
+    return (
+      <DashboardErrorState
+        title="Unable to load dashboard"
+        description="Something went wrong while fetching your workspace data."
+        onRetry={() => refetch()}
+      />
+    );
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-25"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{' '}
-            <code className="rounded bg-black/6 px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/8">
-              page.tsx
-            </code>{' '}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{' '}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{' '}
-            or the{' '}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{' '}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-39.5"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <div className="mx-auto w-full max-w-300 space-y-8">
+      <DashboardPageHeader
+        title="Overview"
+        description="Manage and monitor your feature flags across projects."
+        actions={
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="inline-flex cursor-pointer h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium transition-colors hover:bg-muted"
           >
-            <Image
-              className="dark:invert h-3.5 w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/8 px-5 transition-colors hover:border-transparent hover:bg-black/4 dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-39.5"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+            <RefreshCw className="size-4" />
+            Refresh
+          </button>
+        }
+      />
+
+      <DashboardSection title="Workspace overview" description="A summary of your workspace.">
+        <DashboardStatGrid>
+          <DashboardStatCard
+            title="Projects"
+            value={stats.projects}
+            description="Active projects"
+            icon={<FolderKanban className="size-4" />}
+          />
+
+          <DashboardStatCard
+            title="Environments"
+            value={stats.environments}
+            description="Active environments"
+            icon={<Globe className="size-4" />}
+          />
+
+          <DashboardStatCard
+            title="Feature flags"
+            value={stats.flags}
+            description="Configured flags across environments"
+            icon={<Flag className="size-4" />}
+          />
+        </DashboardStatGrid>
+      </DashboardSection>
+
+      <DashboardSection title="Projects" description="Projects across your organizations.">
+        {projects.length === 0 ? (
+          <DashboardEmptyState
+            icon={<FolderKanban className="size-5" />}
+            title="No projects yet"
+            action={
+              <Link
+                href="/create-project"
+                className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                Create project
+              </Link>
+            }
+            description="Create your first project to start managing feature flags."
+          />
+        ) : (
+          <div className="divide-y divide-border">
+            {projects.map((project) => (
+              <div
+                key={project.id}
+                className="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+                    <FolderKanban className="size-4 text-muted-foreground" />
+                  </div>
+
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{project.name}</p>
+                    <p className="truncate text-xs text-muted-foreground">{project.slug}</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </DashboardSection>
     </div>
   );
 }

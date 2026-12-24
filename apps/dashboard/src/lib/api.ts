@@ -1,5 +1,11 @@
 import axios from 'axios';
-import type { AuthResponse, AuthResult, AuthUser, RefreshOutcome } from '../types/auth';
+import type {
+  AuthMeResponse,
+  AuthResponse,
+  AuthResult,
+  AuthUser,
+  RefreshOutcome,
+} from '../types/auth';
 import { axiosClient } from './axiosClient';
 
 const getApiBase = (): string => {
@@ -28,12 +34,52 @@ const isAuthUser = (value: unknown): value is AuthUser => {
   );
 };
 
+const isAuthMeResponse = (value: unknown): value is AuthMeResponse => {
+  if (typeof value !== 'object' || value === null) return false;
+
+  return (
+    'user' in value &&
+    isAuthUser(value.user) &&
+    'memberships' in value &&
+    Array.isArray(value.memberships) &&
+    value.memberships.every(
+      (membership) =>
+        typeof membership === 'object' &&
+        membership !== null &&
+        'organizationId' in membership &&
+        typeof membership.organizationId === 'string' &&
+        'organizationName' in membership &&
+        typeof membership.organizationName === 'string' &&
+        'organizationSlug' in membership &&
+        typeof membership.organizationSlug === 'string' &&
+        'role' in membership &&
+        ['OWNER', 'ADMIN', 'EDITOR', 'VIEWER'].includes(String(membership.role)),
+    )
+  );
+};
+
 const getUserResult = (value: unknown): AuthResult => {
   if (!isAuthUser(value)) {
     return { kind: 'unauthenticated', reason: 'invalid-user' };
   }
 
-  return { kind: 'success', user: value };
+  return {
+    kind: 'success',
+    user: value,
+    memberships: [],
+  };
+};
+
+const getCurrentUserResult = (value: unknown): AuthResult => {
+  if (!isAuthMeResponse(value)) {
+    return { kind: 'error', reason: 'invalid-auth-response' };
+  }
+
+  return {
+    kind: 'success',
+    user: value.user,
+    memberships: value.memberships,
+  };
 };
 
 const getApiError = (error: unknown): AuthResult => {
@@ -79,9 +125,9 @@ async function refreshRotation(): Promise<RefreshOutcome> {
 
 async function requestCurrentUser(): Promise<AuthResult> {
   try {
-    const response = await axiosClient.get<AuthUser>(`${getApiBase()}/auth/me`);
+    const response = await axiosClient.get<AuthMeResponse>(`${getApiBase()}/auth/me`);
 
-    return getUserResult(response.data);
+    return getCurrentUserResult(response.data);
   } catch (error) {
     return getApiError(error);
   }
@@ -166,9 +212,11 @@ async function login(email: string, password: string): Promise<AuthResult> {
     return getApiError(error);
   }
 }
+
 async function logout(): Promise<void> {
   await axiosClient.post(`${getApiBase()}/auth/logout`);
 }
+
 async function register(email: string, password: string): Promise<AuthResult> {
   try {
     const response = await axiosClient.post<AuthResponse>(`${getApiBase()}/auth/register`, {

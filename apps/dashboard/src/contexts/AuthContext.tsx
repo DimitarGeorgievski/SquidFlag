@@ -3,11 +3,15 @@
 import { createContext, useContext, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiMe, login, register, logout as apiLogout } from '../lib/api';
-import type { AuthResult, AuthUser } from '@/types/auth';
+import type { AuthResult, AuthUser, OrganizationMembership } from '@/types/auth';
 
 type AuthState =
   | { kind: 'loading' }
-  | { kind: 'authenticated'; user: AuthUser }
+  | {
+      kind: 'authenticated';
+      user: AuthUser;
+      memberships: OrganizationMembership[];
+    }
   | { kind: 'unauthenticated'; reason: string }
   | { kind: 'error'; reason: string };
 
@@ -54,7 +58,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const result = await apiMe();
 
       if (result.kind === 'success') {
-        return result.user;
+        return {
+          user: result.user,
+          memberships: result.memberships,
+        };
       }
 
       if (result.kind === 'unauthenticated') {
@@ -73,7 +80,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         throw getAuthError(result);
       }
 
-      queryClient.setQueryData(AUTH_QUERY_KEY, result.user);
+      queryClient.setQueryData(AUTH_QUERY_KEY, {
+        user: result.user,
+        memberships: [],
+      });
     },
     [queryClient],
   );
@@ -86,7 +96,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         throw getAuthError(result);
       }
 
-      queryClient.setQueryData(AUTH_QUERY_KEY, result.user);
+      queryClient.setQueryData(AUTH_QUERY_KEY, {
+        user: result.user,
+        memberships: [],
+      });
     },
     [queryClient],
   );
@@ -106,9 +119,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   } else if (isError) {
     state = { kind: 'error', reason: error.message };
   } else if (data) {
-    state = { kind: 'authenticated', user: data };
+    state = {
+      kind: 'authenticated',
+      user: data.user,
+      memberships: data.memberships,
+    };
   } else {
-    state = { kind: 'unauthenticated', reason: 'not-authenticated' };
+    state = {
+      kind: 'unauthenticated',
+      reason: 'not-authenticated',
+    };
   }
 
   return (

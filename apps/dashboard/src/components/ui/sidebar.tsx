@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { cn } from 'cn';
 import {
   Activity,
+  Building2,
   Flag,
   FolderKanban,
   LayoutDashboard,
@@ -14,6 +15,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  Users,
   X,
 } from 'lucide-react';
 
@@ -41,14 +43,24 @@ const NAV_ITEMS = [
     icon: Flag,
   },
   {
-    label: 'Environments',
-    href: '/environments',
-    icon: Settings,
+    label: 'Organizations',
+    href: '/organizations',
+    icon: Building2,
+  },
+  {
+    label: 'Members',
+    href: '/members',
+    icon: Users,
   },
   {
     label: 'Activity',
     href: '/activity',
     icon: Activity,
+  },
+  {
+    label: 'Environments',
+    href: '/environments',
+    icon: Settings,
   },
 ];
 
