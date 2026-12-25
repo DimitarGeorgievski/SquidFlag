@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { FolderKanban, Plus } from 'lucide-react';
 import { DashboardPageHeader } from '@/components/ui/dashboard/dashboardPageHeader';
@@ -7,12 +8,18 @@ import { DashboardSection } from '@/components/ui/dashboard/dashboardSection';
 import { DashboardEmptyState } from '@/components/ui/dashboard/dashboardEmptyState';
 import { DashboardLoadingState } from '@/components/ui/dashboard/dashboardLoadingState';
 import { DashboardErrorState } from '@/components/ui/dashboard/dashboardErrorState';
+import { Pagination } from '@/components/ui/pagination';
 import { useDashboardOverview } from '@/hooks/use-dashboard-overview';
 import { ProjectList } from '@/components/ui/project/projectList';
 
 export default function ProjectsPage() {
   const { projects, isLoading, isError, refetch } = useDashboardOverview();
 
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
+  const totalPages = Math.max(1, Math.ceil(projects.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedProjects = projects.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   if (isLoading) {
     return <DashboardLoadingState />;
   }
@@ -54,7 +61,15 @@ export default function ProjectsPage() {
             description="Create your first project to start managing feature flags."
           />
         ) : (
-          <ProjectList projects={projects} />
+          <div className="space-y-4">
+            <ProjectList projects={paginatedProjects} />
+
+            <Pagination
+              page={currentPage}
+              totalItems={projects.length}
+              onPageChange={setPage}
+            />
+          </div>
         )}
       </DashboardSection>
     </div>

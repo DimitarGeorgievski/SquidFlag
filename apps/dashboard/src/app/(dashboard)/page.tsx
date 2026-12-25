@@ -10,11 +10,18 @@ import { DashboardLoadingState } from '@/components/ui/dashboard/dashboardLoadin
 import { DashboardErrorState } from '@/components/ui/dashboard/dashboardErrorState';
 import { useDashboardOverview } from '@/hooks/use-dashboard-overview';
 import { DashboardStatGrid } from '@/components/ui/dashboard/dashboardStatGrid';
+import { useState } from 'react';
+import { Pagination } from '@/components/ui/pagination';
 import Link from 'next/link';
+import { OverviewProjectCard } from '@/components/ui/project/overviewProjectCard';
 
 export default function Home() {
   const { projects, stats, isLoading, isError, refetch } = useDashboardOverview();
-
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
+  const totalPages = Math.max(1, Math.ceil(projects.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedProjects = projects.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   if (isLoading) {
     return <DashboardLoadingState />;
   }
@@ -87,24 +94,14 @@ export default function Home() {
             description="Create your first project to start managing feature flags."
           />
         ) : (
-          <div className="divide-y divide-border">
-            {projects.map((project) => (
-              <div
-                key={project.id}
-                className="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-                    <FolderKanban className="size-4 text-muted-foreground" />
-                  </div>
+          <div className="space-y-4">
+            <div className="divide-y divide-border">
+              {paginatedProjects.map((project) => (
+                <OverviewProjectCard key={project.id} project={project} />
+              ))}
+            </div>
 
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{project.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{project.slug}</p>
-                  </div>
-                </div>
-              </div>
-            ))}
+            <Pagination page={currentPage} totalItems={projects.length} onPageChange={setPage} />
           </div>
         )}
       </DashboardSection>

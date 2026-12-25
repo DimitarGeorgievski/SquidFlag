@@ -1,12 +1,17 @@
 import { MembershipRole } from 'generated/prisma/client';
-import type { PrismaService } from '../platform/database/prisma.service';
+import { PrismaService } from '../platform/database/prisma.service';
 import type {
   CreateOrganizationDto,
   RenameOrganizationDto,
 } from './dto/org.dto';
 import type { OrgCreationResponse } from './types/org.type';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 
+@Injectable()
 export class OrgService {
   constructor(private readonly prisma: PrismaService) {}
 

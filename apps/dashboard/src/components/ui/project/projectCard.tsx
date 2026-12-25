@@ -1,6 +1,8 @@
-import { FolderKanban } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowUpRight, FolderKanban } from 'lucide-react';
 
 import type { ProjectResponse } from '@/types/project';
+import { Button } from '@/components/ui/button';
 
 type ProjectCardProps = {
   project: ProjectResponse;
@@ -13,10 +15,16 @@ export function ProjectCard({ project }: ProjectCardProps) {
         <FolderKanban className="size-4 text-muted-foreground" />
       </div>
 
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-foreground">{project.name}</p>
         <p className="truncate text-xs text-muted-foreground">{project.slug}</p>
       </div>
+
+      <Button variant="outline" size="icon-sm" className="active:scale-[0.97]" asChild>
+        <Link href={`/projects/${project.id}`} aria-label={`Open ${project.name}`}>
+          <ArrowUpRight />
+        </Link>
+      </Button>
     </div>
   );
 }

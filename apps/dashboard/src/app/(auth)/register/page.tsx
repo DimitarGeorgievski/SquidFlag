@@ -238,9 +238,9 @@ export default function RegisterPage() {
                         aria-pressed={passwordConfirmationVisible}
                       >
                         {passwordConfirmationVisible ? (
-                          <EyeOff className="size-4" />
+                          <Eye className="size-4 cursor-pointer" />
                         ) : (
-                          <Eye className="size-4" />
+                          <EyeOff className="size-4 cursor-pointer" />
                         )}
                       </button>
                     </div>

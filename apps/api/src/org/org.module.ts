@@ -3,9 +3,10 @@ import { OrgController } from './org.controller';
 import { OrgService } from './org.service';
 import { OrgPermissionGuard } from '../rbac/rbac.guard';
 import { ProjectModule } from 'src/project/project.module';
+import { PrismaModule } from 'src/platform/database/prisma.module';
 
 @Module({
-  imports: [ProjectModule],
+  imports: [ProjectModule, PrismaModule],
   controllers: [OrgController],
   providers: [OrgService, OrgPermissionGuard],
   exports: [OrgService],

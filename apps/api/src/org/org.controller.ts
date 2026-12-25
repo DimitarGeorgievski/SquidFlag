@@ -29,7 +29,6 @@ import {
 
 @ApiTags('organizations')
 @Controller('organizations')
-@UseGuards(OrgPermissionGuard)
 export class OrgController {
   constructor(private readonly orgService: OrgService) {}
 
@@ -89,6 +88,7 @@ export class OrgController {
   }
 
   @Patch(':orgId/rename')
+  @UseGuards(OrgPermissionGuard)
   @RequireOrgPermission('organization:rename')
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Rename organization' })
@@ -130,6 +130,7 @@ export class OrgController {
   }
 
   @Patch(':orgId/archive')
+  @UseGuards(OrgPermissionGuard)
   @RequireOrgPermission('organization:archive')
   @HttpCode(HttpStatus.OK)
   @ApiCookieAuth('access_token')

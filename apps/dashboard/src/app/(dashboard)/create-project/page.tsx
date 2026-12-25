@@ -195,7 +195,7 @@ export default function CreateProjectPage() {
             <button
               type="submit"
               disabled={mutation.isPending || !organizationId}
-              className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 items-center cursor-pointer justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {mutation.isPending ? 'Creating...' : 'Create project'}
             </button>

@@ -195,9 +195,9 @@ export default function LoginPage() {
                         aria-pressed={passwordVisible}
                       >
                         {passwordVisible ? (
-                          <EyeOff className="size-4 cursor-pointer" />
-                        ) : (
                           <Eye className="size-4 cursor-pointer" />
+                        ) : (
+                          <EyeOff className="size-4 cursor-pointer" />
                         )}
                       </button>
                     </div>
