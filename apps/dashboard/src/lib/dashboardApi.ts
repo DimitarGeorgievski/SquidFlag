@@ -1,11 +1,8 @@
 import { ProjectResponse } from '@/types/project';
 import { axiosClient } from './axiosClient';
 import { EnvironmentResponse } from '@/types/environment';
+import { DashboardFlagsResponse } from '@/types/flag';
 
-export type DashboardFlagsResponse = {
-  flags: unknown[];
-  configs: unknown[];
-};
 export type OrganizationCreationResponse = {
   organization: {
     id: string;
@@ -81,6 +78,19 @@ export async function createOrganization(dto: {
 }): Promise<OrganizationCreationResponse> {
   const response = await axiosClient.post<OrganizationCreationResponse>(
     `${getApiBase()}/organizations`,
+    dto,
+  );
+
+  return response.data;
+}
+
+export async function createEnvironment(
+  organizationId: string,
+  projectId: string,
+  dto: { name: string; key: string },
+): Promise<EnvironmentResponse> {
+  const response = await axiosClient.post<EnvironmentResponse>(
+    `${getApiBase()}/organizations/${organizationId}/projects/${projectId}/environments`,
     dto,
   );
 

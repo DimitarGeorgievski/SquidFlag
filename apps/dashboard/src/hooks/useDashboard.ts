@@ -12,11 +12,17 @@ export const dashboardKeys = {
     [...dashboardKeys.all, 'flags', organizationId, projectId, environmentId] as const,
 };
 
-export function useProjects(organizationId: string) {
+export function useProjects(organizationIds: string[]) {
   return useQuery({
-    queryKey: dashboardKeys.projects(organizationId),
-    queryFn: () => getProjects(organizationId),
-    enabled: Boolean(organizationId),
+    queryKey: [...dashboardKeys.all, 'projects', organizationIds],
+    queryFn: async () => {
+      const projects = await Promise.all(
+        organizationIds.map((organizationId) => getProjects(organizationId)),
+      );
+
+      return projects.flat();
+    },
+    enabled: organizationIds.length > 0,
   });
 }
 

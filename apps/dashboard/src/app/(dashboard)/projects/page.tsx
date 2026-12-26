@@ -9,8 +9,9 @@ import { DashboardEmptyState } from '@/components/ui/dashboard/dashboardEmptySta
 import { DashboardLoadingState } from '@/components/ui/dashboard/dashboardLoadingState';
 import { DashboardErrorState } from '@/components/ui/dashboard/dashboardErrorState';
 import { Pagination } from '@/components/ui/pagination';
-import { useDashboardOverview } from '@/hooks/use-dashboard-overview';
+import { useDashboardOverview } from '@/hooks/useDashboardOverview';
 import { ProjectList } from '@/components/ui/project/projectList';
+import { Can } from '@/components/ui/auth/can';
 
 export default function ProjectsPage() {
   const { projects, isLoading, isError, refetch } = useDashboardOverview();
@@ -28,7 +29,7 @@ export default function ProjectsPage() {
     return (
       <DashboardErrorState
         title="Unable to load projects"
-        description="Something went wrong while fetching your projects."
+        description="Something went wrong while getting your projects."
         onRetry={() => refetch()}
       />
     );
@@ -40,13 +41,15 @@ export default function ProjectsPage() {
         title="Projects"
         description="Manage your projects across organizations."
         actions={
-          <Link
-            href="/create-project"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            <Plus className="size-4" />
-            Create project
-          </Link>
+          <Can permission="project:create">
+            <Link
+              href="/create-project"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              <Plus className="size-4" />
+              Create project
+            </Link>
+          </Can>
         }
       />
 
@@ -64,11 +67,7 @@ export default function ProjectsPage() {
           <div className="space-y-4">
             <ProjectList projects={paginatedProjects} />
 
-            <Pagination
-              page={currentPage}
-              totalItems={projects.length}
-              onPageChange={setPage}
-            />
+            <Pagination page={currentPage} totalItems={projects.length} onPageChange={setPage} />
           </div>
         )}
       </DashboardSection>

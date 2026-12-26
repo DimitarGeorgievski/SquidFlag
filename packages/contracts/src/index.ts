@@ -121,3 +121,4 @@ export type FlagType = 'BOOLEAN';
 export const FLAG_TYPE = {
   BOOLEAN: 'BOOLEAN' as const,
 };
+export * from './permissions';

@@ -8,12 +8,14 @@ import { DashboardSection } from '@/components/ui/dashboard/dashboardSection';
 import { DashboardEmptyState } from '@/components/ui/dashboard/dashboardEmptyState';
 import { DashboardLoadingState } from '@/components/ui/dashboard/dashboardLoadingState';
 import { DashboardErrorState } from '@/components/ui/dashboard/dashboardErrorState';
-import { useDashboardOverview } from '@/hooks/use-dashboard-overview';
+import { useDashboardOverview } from '@/hooks/useDashboardOverview';
 import { DashboardStatGrid } from '@/components/ui/dashboard/dashboardStatGrid';
 import { useState } from 'react';
 import { Pagination } from '@/components/ui/pagination';
 import Link from 'next/link';
 import { OverviewProjectCard } from '@/components/ui/project/overviewProjectCard';
+import { Button } from '@/components/ui/button';
+import { Can } from '@/components/ui/auth/can';
 
 export default function Home() {
   const { projects, stats, isLoading, isError, refetch } = useDashboardOverview();
@@ -30,7 +32,7 @@ export default function Home() {
     return (
       <DashboardErrorState
         title="Unable to load dashboard"
-        description="Something went wrong while fetching your workspace data."
+        description="Something went wrong while getting your workspace data."
         onRetry={() => refetch()}
       />
     );
@@ -42,14 +44,14 @@ export default function Home() {
         title="Overview"
         description="Manage and monitor your feature flags across projects."
         actions={
-          <button
+          <Button
             type="button"
             onClick={() => refetch()}
-            className="inline-flex cursor-pointer h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium transition-colors hover:bg-muted"
+            className="inline-flex cursor-pointer h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium transition-colors"
           >
             <RefreshCw className="size-4" />
             Refresh
-          </button>
+          </Button>
         }
       />
 
@@ -84,12 +86,14 @@ export default function Home() {
             icon={<FolderKanban className="size-5" />}
             title="No projects yet"
             action={
-              <Link
-                href="/create-project"
-                className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-              >
-                Create project
-              </Link>
+              <Can permission="project:create">
+                <Link
+                  href="/create-project"
+                  className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                >
+                  Create project
+                </Link>
+              </Can>
             }
             description="Create your first project to start managing feature flags."
           />

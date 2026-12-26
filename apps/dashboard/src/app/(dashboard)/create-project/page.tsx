@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useForm } from '@tanstack/react-form';
 import { ArrowLeft, FolderKanban } from 'lucide-react';
 import axios from 'axios';
 
@@ -12,6 +13,12 @@ import { createProject } from '@/lib/dashboardApi';
 import { DashboardPageHeader } from '@/components/ui/dashboard/dashboardPageHeader';
 import { createProjectSchema } from '@/features/project/schema/project.schema';
 
+type CreateProjectVariables = {
+  organizationId: string;
+  name: string;
+  slug: string;
+};
+
 export default function CreateProjectPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -19,16 +26,12 @@ export default function CreateProjectPage() {
 
   const memberships = state.kind === 'authenticated' ? state.memberships : [];
 
-  const [organizationId, setOrganizationId] = useState(memberships[0]?.organizationId ?? '');
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState('');
 
   const mutation = useMutation({
-    mutationFn: () =>
+    mutationFn: ({ organizationId, name, slug }: CreateProjectVariables) =>
       createProject(organizationId, {
-        name: name.trim(),
+        name,
         slug,
       }),
     onSuccess: async () => {
@@ -47,30 +50,26 @@ export default function CreateProjectPage() {
     },
   });
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setApiError('');
+  const form = useForm({
+    defaultValues: {
+      organizationId: memberships[0]?.organizationId ?? '',
+      name: '',
+      slug: '',
+    },
+    onSubmit: async ({ value }) => {
+      setApiError('');
 
-    const result = createProjectSchema.safeParse({ name, slug });
-
-    if (!result.success) {
-      const fieldErrors: Record<string, string> = {};
-
-      for (const issue of result.error.issues) {
-        const field = issue.path[0];
-
-        if (typeof field === 'string' && !fieldErrors[field]) {
-          fieldErrors[field] = issue.message;
-        }
+      try {
+        await mutation.mutateAsync({
+          organizationId: value.organizationId,
+          name: value.name.trim(),
+          slug: value.slug,
+        });
+      } catch {
+        return;
       }
-
-      setErrors(fieldErrors);
-      return;
-    }
-
-    setErrors({});
-    mutation.mutate();
-  };
+    },
+  });
 
   if (memberships.length === 0) {
     return (
@@ -117,70 +116,141 @@ export default function CreateProjectPage() {
       />
 
       <div className="max-w-2xl rounded-xl border border-border bg-card p-6">
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="space-y-2">
-            <label htmlFor="organization" className="text-sm font-medium text-foreground">
-              Organization
-            </label>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            form.handleSubmit();
+          }}
+          className="space-y-6"
+        >
+          <form.Field name="organizationId">
+            {(field) => (
+              <div className="space-y-2">
+                <label htmlFor="organization" className="text-sm font-medium text-foreground">
+                  Organization
+                </label>
 
-            <select
-              id="organization"
-              value={organizationId}
-              onChange={(event) => setOrganizationId(event.target.value)}
-              required
-              className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none transition-colors focus:border-primary"
-            >
-              {memberships.map((membership) => (
-                <option key={membership.organizationId} value={membership.organizationId}>
-                  {membership.organizationName}
-                </option>
-              ))}
-            </select>
-          </div>
+                <select
+                  id="organization"
+                  name={field.name}
+                  value={field.state.value}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  required
+                  className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none transition-colors focus:border-primary"
+                >
+                  {memberships.map((membership) => (
+                    <option key={membership.organizationId} value={membership.organizationId}>
+                      {membership.organizationName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </form.Field>
 
-          <div className="space-y-2">
-            <label htmlFor="name" className="text-sm font-medium text-foreground">
-              Project name
-            </label>
+          <form.Field
+            name="name"
+            validators={{
+              onBlur: ({ value }) => {
+                const result = createProjectSchema.safeParse({
+                  name: value,
+                  slug: form.state.values.slug,
+                });
 
-            <input
-              id="name"
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-                setErrors((prev) => ({ ...prev, name: '' }));
-              }}
-              placeholder="My project"
-              maxLength={100}
-              className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
-            />
+                return result.success
+                  ? undefined
+                  : result.error.issues.find((issue) => issue.path[0] === 'name')?.message;
+              },
+              onSubmit: ({ value }) => {
+                const result = createProjectSchema.safeParse({
+                  name: value,
+                  slug: form.state.values.slug,
+                });
 
-            {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
-          </div>
+                return result.success
+                  ? undefined
+                  : result.error.issues.find((issue) => issue.path[0] === 'name')?.message;
+              },
+            }}
+          >
+            {(field) => (
+              <div className="space-y-2">
+                <label htmlFor="name" className="text-sm font-medium text-foreground">
+                  Project name
+                </label>
 
-          <div className="space-y-2">
-            <label htmlFor="slug" className="text-sm font-medium text-foreground">
-              Project slug
-            </label>
+                <input
+                  id="name"
+                  name={field.name}
+                  value={field.state.value}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="My project"
+                  maxLength={100}
+                  className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+                />
 
-            <input
-              id="slug"
-              value={slug}
-              onChange={(event) => {
-                setSlug(event.target.value);
-                setErrors((prev) => ({ ...prev, slug: '' }));
-              }}
-              placeholder="my-project"
-              maxLength={63}
-              className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
-            />
+                {field.state.meta.errors[0] && (
+                  <p className="text-xs text-destructive">{field.state.meta.errors[0]}</p>
+                )}
+              </div>
+            )}
+          </form.Field>
 
-            <p className="text-xs text-muted-foreground">
-              Lowercase letters, numbers, and hyphens. Maximum 63 characters.
-            </p>
+          <form.Field
+            name="slug"
+            validators={{
+              onBlur: ({ value }) => {
+                const result = createProjectSchema.safeParse({
+                  name: form.state.values.name,
+                  slug: value,
+                });
 
-            {errors.slug && <p className="text-xs text-destructive">{errors.slug}</p>}
-          </div>
+                return result.success
+                  ? undefined
+                  : result.error.issues.find((issue) => issue.path[0] === 'slug')?.message;
+              },
+              onSubmit: ({ value }) => {
+                const result = createProjectSchema.safeParse({
+                  name: form.state.values.name,
+                  slug: value,
+                });
+
+                return result.success
+                  ? undefined
+                  : result.error.issues.find((issue) => issue.path[0] === 'slug')?.message;
+              },
+            }}
+          >
+            {(field) => (
+              <div className="space-y-2">
+                <label htmlFor="slug" className="text-sm font-medium text-foreground">
+                  Project slug
+                </label>
+
+                <input
+                  id="slug"
+                  name={field.name}
+                  value={field.state.value}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="my-project"
+                  maxLength={63}
+                  className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+                />
+
+                <p className="text-xs text-muted-foreground">
+                  Lowercase letters, numbers, and hyphens. Maximum 63 characters.
+                </p>
+
+                {field.state.meta.errors[0] && (
+                  <p className="text-xs text-destructive">{field.state.meta.errors[0]}</p>
+                )}
+              </div>
+            )}
+          </form.Field>
 
           {apiError && <p className="text-sm text-destructive">{apiError}</p>}
 
@@ -192,13 +262,17 @@ export default function CreateProjectPage() {
               Cancel
             </Link>
 
-            <button
-              type="submit"
-              disabled={mutation.isPending || !organizationId}
-              className="inline-flex h-9 items-center cursor-pointer justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {mutation.isPending ? 'Creating...' : 'Create project'}
-            </button>
+            <form.Subscribe selector={(state) => state.isSubmitting}>
+              {(isSubmitting) => (
+                <button
+                  type="submit"
+                  disabled={isSubmitting || mutation.isPending || !form.state.values.organizationId}
+                  className="inline-flex h-9 items-center cursor-pointer justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isSubmitting || mutation.isPending ? 'Creating...' : 'Create project'}
+                </button>
+              )}
+            </form.Subscribe>
           </div>
         </form>
       </div>
