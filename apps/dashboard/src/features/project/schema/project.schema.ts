@@ -8,3 +8,4 @@ export const createProjectSchema = z.object({
     .max(63, 'Project slug must be 63 characters or less.')
     .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lowercase letters, numbers, and hyphens only.'),
 });
+export const renameProjectSchema = createProjectSchema;

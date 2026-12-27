@@ -14,6 +14,70 @@ import {
 @Injectable()
 export class OrgService {
   constructor(private readonly prisma: PrismaService) {}
+  async getArchivedOrganizations(userId: string) {
+    return this.prisma.organization.findMany({
+      where: {
+        archivedAt: { not: null },
+        memberships: {
+          some: { userId },
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        createdAt: true,
+        archivedAt: true,
+        memberships: {
+          where: { userId },
+          select: { role: true },
+        },
+      },
+      orderBy: {
+        archivedAt: 'desc',
+      },
+    });
+  }
+
+  async restoreOrganization(
+    organizationId: string,
+    actorUserId: string,
+  ): Promise<{ success: boolean }> {
+    return this.prisma.$transaction(async (tx) => {
+      const organization = await tx.organization.findUnique({
+        where: { id: organizationId },
+      });
+
+      if (!organization) {
+        throw new NotFoundException('Organization not found');
+      }
+
+      if (organization.archivedAt === null) {
+        throw new BadRequestException('Organization is not archived');
+      }
+
+      const updated = await tx.organization.update({
+        where: { id: organizationId },
+        data: {
+          archivedAt: null,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          organizationId: updated.id,
+          actorUserId,
+          actorLabel: actorUserId,
+          action: 'organization.restored',
+          targetType: 'organization',
+          targetId: updated.id,
+          metadata: {},
+        },
+      });
+
+      return { success: true };
+    });
+  }
 
   async createOrganization(
     dto: CreateOrganizationDto,

@@ -7,6 +7,7 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
+  Get,
 } from '@nestjs/common';
 import { OrgService } from './org.service';
 import { CreateOrganizationDto, RenameOrganizationDto } from './dto/org.dto';
@@ -31,6 +32,38 @@ import {
 @Controller('organizations')
 export class OrgController {
   constructor(private readonly orgService: OrgService) {}
+
+  @Get('archived')
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'List archived organizations' })
+  @ApiOkResponse({
+    description: 'Archived organizations retrieved successfully',
+  })
+  async getArchived(@CurrentUser() user: { sub: string }) {
+    return this.orgService.getArchivedOrganizations(user.sub);
+  }
+
+  @Patch(':orgId/restore')
+  @UseGuards(OrgPermissionGuard)
+  @RequireOrgPermission('organization:restore')
+  @HttpCode(HttpStatus.OK)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Restore archived organization' })
+  @ApiParam({
+    name: 'orgId',
+    description: 'Organization ID',
+  })
+  @ApiOkResponse({ description: 'Organization restored successfully' })
+  @ApiForbiddenResponse({
+    description: 'Insufficient organization permissions',
+  })
+  @ApiNotFoundResponse({ description: 'Organization not found' })
+  async restore(
+    @Param('orgId') orgId: string,
+    @CurrentUser() user: { sub: string },
+  ) {
+    return this.orgService.restoreOrganization(orgId, user.sub);
+  }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)

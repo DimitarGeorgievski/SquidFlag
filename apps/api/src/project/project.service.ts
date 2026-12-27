@@ -50,7 +50,94 @@ export class ProjectService {
       return project;
     });
   }
+  async getArchivedProjects(userId: string) {
+    return this.prisma.project.findMany({
+      where: {
+        archivedAt: { not: null },
+        organization: {
+          memberships: {
+            some: { userId },
+          },
+        },
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        name: true,
+        slug: true,
+        createdAt: true,
+        archivedAt: true,
+        organization: {
+          select: {
+            name: true,
+            slug: true,
+            archivedAt: true,
+          },
+        },
+      },
+      orderBy: {
+        archivedAt: 'desc',
+      },
+    });
+  }
 
+  async restoreProject(
+    organizationId: string,
+    projectId: string,
+    actorUserId: string,
+  ): Promise<{ success: boolean }> {
+    return this.prisma.$transaction(async (tx) => {
+      const organization = await tx.organization.findUnique({
+        where: { id: organizationId },
+      });
+
+      if (!organization) {
+        throw new NotFoundException('Organization not found');
+      }
+
+      if (organization.archivedAt !== null) {
+        throw new BadRequestException(
+          'Cannot restore a project in an archived organization',
+        );
+      }
+
+      const project = await tx.project.findFirst({
+        where: {
+          id: projectId,
+          organizationId,
+        },
+      });
+
+      if (!project) {
+        throw new NotFoundException('Project not found');
+      }
+
+      if (project.archivedAt === null) {
+        throw new BadRequestException('Project is not archived');
+      }
+
+      const updated = await tx.project.update({
+        where: { id: projectId },
+        data: {
+          archivedAt: null,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorUserId,
+          actorLabel: actorUserId,
+          action: 'project.restored',
+          targetType: 'project',
+          targetId: updated.id,
+          metadata: {},
+        },
+      });
+
+      return { success: true };
+    });
+  }
   async getProjects(organizationId: string): Promise<ProjectResponse[]> {
     return this.prisma.project.findMany({
       where: { organizationId },

@@ -47,6 +47,7 @@ async function bootstrap() {
   });
   app.enableCors({
     origin: config.CORS_ORIGINS,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE'],
     credentials: true,
   });
   await app.listen({

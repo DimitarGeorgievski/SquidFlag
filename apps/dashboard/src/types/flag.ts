@@ -25,3 +25,13 @@ export type DashboardFlagsResponse = {
   flags: FeatureFlagResponse[];
   configs: FlagEnvironmentConfigResponse[];
 };
+
+export type GlobalFlagItem = {
+  flag: FeatureFlagResponse;
+  projectName: string;
+  environments: {
+    id: string;
+    name: string;
+    enabled: boolean | null;
+  }[];
+};

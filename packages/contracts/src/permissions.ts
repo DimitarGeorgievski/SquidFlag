@@ -11,7 +11,10 @@ export const PERMISSION_MATRIX = {
   'organization:view': () => true,
   'organization:rename': (role: MembershipRole) => role === MembershipRole.OWNER,
   'organization:archive': (role: MembershipRole) => role === MembershipRole.OWNER,
+  'organization:restore': (role: MembershipRole) => role === MembershipRole.OWNER,
 
+  'project:restore': (role: MembershipRole) =>
+    role === MembershipRole.OWNER || role === MembershipRole.ADMIN,
   'project:create': (role: MembershipRole) =>
     role === MembershipRole.OWNER || role === MembershipRole.ADMIN,
   'project:view': () => true,
@@ -20,6 +23,10 @@ export const PERMISSION_MATRIX = {
   'project:archive': (role: MembershipRole) =>
     role === MembershipRole.OWNER || role === MembershipRole.ADMIN,
 
+  'environment:restore': (role: MembershipRole) =>
+    role === MembershipRole.OWNER ||
+    role === MembershipRole.ADMIN ||
+    role === MembershipRole.EDITOR,
   'environment:create': (role: MembershipRole) =>
     role === MembershipRole.OWNER || role === MembershipRole.ADMIN,
   'environment:view': () => true,

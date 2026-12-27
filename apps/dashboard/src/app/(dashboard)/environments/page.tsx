@@ -1,24 +1,30 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layers } from 'lucide-react';
-import { useQueries } from '@tanstack/react-query';
-
 import { useAuth } from '@/contexts/AuthContext';
 import { useProjects, dashboardKeys } from '@/hooks/useDashboard';
-import { getEnvironments } from '@/lib/dashboardApi';
-
+import { getEnvironments, getArchivedEnvironments, restoreEnvironment } from '@/lib/dashboardApi';
 import { DashboardPageHeader } from '@/components/ui/dashboard/dashboardPageHeader';
 import { DashboardLoadingState } from '@/components/ui/dashboard/dashboardLoadingState';
 import { DashboardErrorState } from '@/components/ui/dashboard/dashboardErrorState';
 import { DashboardEmptyState } from '@/components/ui/dashboard/dashboardEmptyState';
-
+import { Pagination } from '@/components/ui/pagination';
 import { EnvironmentSearch } from '@/components/ui/environment/environmentSearch';
 import { EnvironmentList } from '@/components/ui/environment/environmentList';
+import { ArchivedEnvironmentCard } from '@/components/ui/environment/archivedEnvironmentCard';
+
 import { ProjectResponse } from '@/types/project';
 
+type EnvironmentTab = 'active' | 'archived';
+
+const PAGE_SIZE = 10;
+
 export default function EnvironmentsPage() {
+  const queryClient = useQueryClient();
   const { state } = useAuth();
+  const [tab, setTab] = useState<EnvironmentTab>('active');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const EMPTY_PROJECTS: ProjectResponse[] = [];
@@ -32,12 +38,35 @@ export default function EnvironmentsPage() {
   const projectsQuery = useProjects(organizationIds);
   const projects = projectsQuery.data ?? EMPTY_PROJECTS;
 
+  const archivedQuery = useQuery({
+    queryKey: ['environments', 'archived'],
+    queryFn: getArchivedEnvironments,
+  });
+
   const environmentQueries = useQueries({
     queries: projects.map((project) => ({
       queryKey: dashboardKeys.environments(project.organizationId, project.id),
       queryFn: () => getEnvironments(project.organizationId, project.id),
       enabled: projectsQuery.isSuccess,
     })),
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: ({
+      organizationId,
+      projectId,
+      environmentId,
+    }: {
+      organizationId: string;
+      projectId: string;
+      environmentId: string;
+    }) => restoreEnvironment(organizationId, projectId, environmentId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['environments', 'archived'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      ]);
+    },
   });
 
   const isLoading =
@@ -84,6 +113,23 @@ export default function EnvironmentsPage() {
     );
   }, [environments, search]);
 
+  const archivedEnvironments = archivedQuery.data ?? [];
+
+  const currentCount = tab === 'active' ? filteredEnvironments.length : archivedEnvironments.length;
+
+  const totalPages = Math.max(1, Math.ceil(currentCount / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+
+  const handleTabChange = (nextTab: EnvironmentTab) => {
+    setTab(nextTab);
+    setPage(1);
+    restoreMutation.reset();
+  };
+
+  const handleRestore = (organizationId: string, projectId: string, environmentId: string) => {
+    restoreMutation.mutate({ organizationId, projectId, environmentId });
+  };
+
   if (isLoading) {
     return <DashboardLoadingState />;
   }
@@ -114,34 +160,134 @@ export default function EnvironmentsPage() {
         description="Manage environments across all your projects."
       />
 
-      {environments.length === 0 ? (
-        <DashboardEmptyState
-          icon={<Layers />}
-          title="No environments yet"
-          description="Your environments from all projects will appear here once you create them."
-        />
-      ) : (
-        <section className="space-y-4">
-          <EnvironmentSearch
-            value={search}
-            onChange={(value) => {
-              setSearch(value);
-              setPage(1);
-            }}
-          />
+      <div className="relative flex items-center gap-1 border-b border-border">
+        <button
+          type="button"
+          onClick={() => handleTabChange('active')}
+          className="cursor-pointer border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-foreground"
+        >
+          Active
+          <span className="ml-2 text-xs text-muted-foreground">{filteredEnvironments.length}</span>
+        </button>
 
-          {filteredEnvironments.length === 0 ? (
+        <button
+          type="button"
+          onClick={() => handleTabChange('archived')}
+          className="cursor-pointer border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-foreground"
+        >
+          Archived
+          {archivedQuery.data && (
+            <span className="ml-2 text-xs text-muted-foreground">
+              {archivedEnvironments.length}
+            </span>
+          )}
+        </button>
+
+        <span
+          className={`absolute bottom-0 h-0.5 bg-black transition-all duration-300 ease-in-out ${
+            tab === 'active' ? 'left-0 w-22' : 'left-23 w-25'
+          }`}
+        />
+      </div>
+
+      {tab === 'active' ? (
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-base font-semibold text-foreground">Active environments</h2>
+            <p className="text-sm text-muted-foreground">
+              {filteredEnvironments.length}{' '}
+              {filteredEnvironments.length === 1 ? 'environment' : 'environments'} across your
+              projects.
+            </p>
+          </div>
+
+          {environments.length === 0 ? (
             <DashboardEmptyState
               icon={<Layers />}
-              title="No matching environments"
-              description="Try adjusting your search to find what you're looking for."
+              title="No environments yet"
+              description="Your environments from all projects will appear here once you create them."
             />
           ) : (
-            <EnvironmentList
-              environments={filteredEnvironments}
-              page={page}
-              onPageChange={setPage}
+            <>
+              <EnvironmentSearch
+                value={search}
+                onChange={(value) => {
+                  setSearch(value);
+                  setPage(1);
+                }}
+              />
+
+              {filteredEnvironments.length === 0 ? (
+                <DashboardEmptyState
+                  icon={<Layers />}
+                  title="No matching environments"
+                  description="Try adjusting your search to find what you're looking for."
+                />
+              ) : (
+                <EnvironmentList
+                  environments={filteredEnvironments}
+                  page={currentPage}
+                  onPageChange={setPage}
+                />
+              )}
+            </>
+          )}
+        </section>
+      ) : (
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-base font-semibold text-foreground">Archived environments</h2>
+            <p className="text-sm text-muted-foreground">
+              {archivedEnvironments.length}{' '}
+              {archivedEnvironments.length === 1 ? 'archived environment' : 'archived environments'}
+              .
+            </p>
+          </div>
+
+          {archivedQuery.isLoading ? (
+            <DashboardLoadingState />
+          ) : archivedQuery.isError ? (
+            <DashboardErrorState
+              title="Unable to load archived environments"
+              description="Something went wrong while getting your archived environments."
+              onRetry={() => archivedQuery.refetch()}
             />
+          ) : archivedEnvironments.length === 0 ? (
+            <DashboardEmptyState
+              icon={<Layers />}
+              title="No archived environments"
+              description="Environments you archive will appear here."
+            />
+          ) : (
+            <div className="space-y-4">
+              {restoreMutation.isError && (
+                <p className="text-sm text-destructive">
+                  {restoreMutation.error.message || 'Unable to restore environment.'}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {archivedEnvironments
+                  .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+                  .map((environment) => (
+                    <ArchivedEnvironmentCard
+                      key={environment.id}
+                      environment={environment}
+                      isRestoring={
+                        restoreMutation.isPending &&
+                        restoreMutation.variables?.environmentId === environment.id
+                      }
+                      onRestore={handleRestore}
+                    />
+                  ))}
+              </div>
+
+              <Pagination
+                page={currentPage}
+                totalItems={archivedEnvironments.length}
+                onPageChange={setPage}
+              />
+            </div>
           )}
         </section>
       )}

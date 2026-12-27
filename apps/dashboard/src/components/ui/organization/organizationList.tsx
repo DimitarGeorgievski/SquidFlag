@@ -1,4 +1,4 @@
-import { OrganizationCard } from "./organizationCard";
+import { OrganizationCard } from './organizationCard';
 
 export type Organization = {
   id: string;
@@ -17,6 +17,7 @@ export function OrganizationList({ organizations }: OrganizationListProps) {
       {organizations.map((organization) => (
         <OrganizationCard
           key={organization.id}
+          id={organization.id}
           name={organization.name}
           slug={organization.slug}
           role={organization.role}

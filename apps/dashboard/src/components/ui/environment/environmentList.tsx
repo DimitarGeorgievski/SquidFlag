@@ -17,7 +17,7 @@ type EnvironmentListProps = {
 export function EnvironmentList({ environments, page, onPageChange }: EnvironmentListProps) {
   return (
     <div className="space-y-4">
-      <div className="space-y-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {environments.slice((page - 1) * 10, page * 10).map((item) => (
           <EnvironmentCard
             key={item.environment.id}

@@ -30,7 +30,7 @@ module.exports = {
         path: '^packages/contracts/src/',
       },
       to: {
-        path: '^(apps/|packages/|node_modules/)',
+        path: '^(apps/|packages/(?!contracts/)|node_modules/)',
         pathNot: '^node_modules/zod/',
       },
     },

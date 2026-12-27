@@ -13,6 +13,7 @@ import { DashboardEmptyState } from '@/components/ui/dashboard/dashboardEmptySta
 import { ProjectFlagsSection } from '@/components/ui/flag/projectFlagsSection';
 import { useProjects, useEnvironments, useFlags } from '@/hooks/useDashboard';
 import { Can } from '@/components/ui/auth/can';
+import { ProjectActions } from '@/components/ui/project/projectActions';
 
 export default function ProjectDetailsPage() {
   const params = useParams<{ projectId: string }>();
@@ -91,7 +92,10 @@ export default function ProjectDetailsPage() {
           Projects
         </Link>
 
-        <DashboardPageHeader title={project.name} description={project.slug} />
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <DashboardPageHeader title={project.name} description={project.slug} />
+          <ProjectActions project={project} variant="buttons" />
+        </div>
       </div>
 
       <section className="space-y-4">

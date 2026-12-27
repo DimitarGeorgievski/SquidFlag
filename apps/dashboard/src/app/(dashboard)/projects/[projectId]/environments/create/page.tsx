@@ -24,7 +24,7 @@ export default function CreateEnvironmentPage() {
   const queryClient = useQueryClient();
   const { state } = useAuth();
   const [error, setError] = useState<string | null>(null);
-  
+
   const memberships = state.kind === 'authenticated' ? state.memberships : [];
   const organizationIds = memberships.map((membership) => membership.organizationId);
   const projectsQuery = useProjects(organizationIds);

@@ -57,7 +57,33 @@ const environmentResponseSchema = {
 @UseGuards(OrgPermissionGuard)
 export class EnvController {
   constructor(private readonly envService: EnvService) {}
-
+  @Patch(':orgId/projects/:projectId/environments/:envId/restore')
+  @RequireOrgPermission('environment:restore')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Restore archived environment' })
+  @ApiParam({ name: 'orgId', description: 'Organization ID' })
+  @ApiParam({ name: 'projectId', description: 'Project ID' })
+  @ApiParam({ name: 'envId', description: 'Environment ID' })
+  @ApiOkResponse({
+    description: 'Environment restored successfully',
+    schema: environmentResponseSchema,
+  })
+  @ApiForbiddenResponse({
+    description: 'Insufficient organization permissions',
+  })
+  async restore(
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Param('envId') envId: string,
+    @CurrentUser() user: { sub: string },
+  ): Promise<EnvironmentResponse> {
+    return this.envService.restoreEnvironment(
+      orgId,
+      projectId,
+      envId,
+      user.sub,
+    );
+  }
   @Post(':orgId/projects/:projectId/environments')
   @RequireOrgPermission('environment:create')
   @ApiOperation({ summary: 'Create environment' })

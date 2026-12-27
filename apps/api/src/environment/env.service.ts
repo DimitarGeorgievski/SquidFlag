@@ -15,7 +15,112 @@ import { Prisma } from 'generated/prisma/client';
 @Injectable()
 export class EnvService {
   constructor(private readonly prisma: PrismaService) {}
+  async getArchivedEnvironments(userId: string) {
+    return this.prisma.environment.findMany({
+      where: {
+        archivedAt: { not: null },
+        project: {
+          organization: {
+            memberships: {
+              some: { userId },
+            },
+          },
+        },
+      },
+      select: {
+        id: true,
+        key: true,
+        name: true,
+        organizationId: true,
+        projectId: true,
+        createdAt: true,
+        updatedAt: true,
+        archivedAt: true,
+        project: {
+          select: {
+            name: true,
+            archivedAt: true,
+            organization: {
+              select: {
+                name: true,
+                archivedAt: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        archivedAt: 'desc',
+      },
+    });
+  }
+  async restoreEnvironment(
+    organizationId: string,
+    projectId: string,
+    environmentId: string,
+    actorUserId: string,
+  ): Promise<EnvironmentResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      const organization = await tx.organization.findUnique({
+        where: { id: organizationId },
+      });
 
+      if (!organization) {
+        throw new NotFoundException('Organization not found');
+      }
+
+      if (organization.archivedAt !== null) {
+        throw new BadRequestException(
+          'Cannot restore environment in an archived organization',
+        );
+      }
+
+      const project = await tx.project.findFirst({
+        where: { id: projectId, organizationId },
+      });
+
+      if (!project) {
+        throw new NotFoundException('Project not found');
+      }
+
+      if (project.archivedAt !== null) {
+        throw new BadRequestException(
+          'Cannot restore environment in an archived project',
+        );
+      }
+
+      const environment = await tx.environment.findFirst({
+        where: { id: environmentId, organizationId, projectId },
+      });
+
+      if (!environment) {
+        throw new NotFoundException('Environment not found');
+      }
+
+      if (environment.archivedAt === null) {
+        throw new BadRequestException('Environment is not archived');
+      }
+
+      const updated = await tx.environment.update({
+        where: { id: environmentId },
+        data: { archivedAt: null },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorUserId,
+          actorLabel: actorUserId,
+          action: 'environment.restored',
+          targetType: 'environment',
+          targetId: updated.id,
+          metadata: {},
+        },
+      });
+
+      return this.mapToEnvironmentResponse(updated);
+    });
+  }
   async createEnvironment(
     organizationId: string,
     projectId: string,

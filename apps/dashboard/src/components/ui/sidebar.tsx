@@ -15,7 +15,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
-  Users,
   X,
 } from 'lucide-react';
 
@@ -46,11 +45,6 @@ const NAV_ITEMS = [
     label: 'Organizations',
     href: '/organizations',
     icon: Building2,
-  },
-  {
-    label: 'Members',
-    href: '/members',
-    icon: Users,
   },
   {
     label: 'Activity',

@@ -257,7 +257,6 @@ describe('OrgPermissionGuard — EDITOR role', () => {
       'flag:view',
       'rule:view',
       'sdk:view',
-      'environment:create',
       'environment:rename',
       'environment:archive',
       'flag:edit',

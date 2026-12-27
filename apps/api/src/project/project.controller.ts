@@ -49,7 +49,25 @@ const projectResponseSchema = {
 @UseGuards(OrgPermissionGuard)
 export class ProjectController {
   constructor(private readonly projectService: ProjectService) {}
-
+  @Patch(':orgId/projects/:projectId/restore')
+  @RequireOrgPermission('project:restore')
+  @HttpCode(HttpStatus.OK)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Restore archived project' })
+  @ApiParam({ name: 'orgId', description: 'Organization ID' })
+  @ApiParam({ name: 'projectId', description: 'Project ID' })
+  @ApiOkResponse({ description: 'Project restored successfully' })
+  @ApiForbiddenResponse({
+    description: 'Insufficient organization permissions',
+  })
+  @ApiNotFoundResponse({ description: 'Project or organization not found' })
+  async restore(
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @CurrentUser() user: { sub: string },
+  ) {
+    return this.projectService.restoreProject(orgId, projectId, user.sub);
+  }
   @Post(':orgId/projects')
   @RequireOrgPermission('project:create')
   @ApiCookieAuth('access_token')

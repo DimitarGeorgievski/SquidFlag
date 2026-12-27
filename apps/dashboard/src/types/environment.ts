@@ -8,3 +8,14 @@ export interface EnvironmentResponse {
   updatedAt: string;
   archivedAt: string | null;
 }
+export type ArchivedEnvironment = EnvironmentResponse & {
+  archivedAt: string;
+  project: {
+    name: string;
+    archivedAt: string | null;
+    organization: {
+      name: string;
+      archivedAt: string | null;
+    };
+  };
+};
