@@ -35,7 +35,7 @@ coverage
 .env.development.local
 .env.test
 .env.test.example
-.infra/.env
+infra/.env
 infra/redis-tls/
 
 # Git and metadata

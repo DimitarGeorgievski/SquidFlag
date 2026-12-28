@@ -11,6 +11,7 @@ import { GlobalExceptionFilter } from './platform/logging/global-exception.filte
 import { loadEnvironment } from './platform/config/env.loader';
 import fastifyCookie from '@fastify/cookie';
 import { ValidationPipe } from '@nestjs/common';
+import { configureSwagger } from './swagger/configuration';
 
 async function bootstrap() {
   const config = loadEnvironment();
@@ -38,6 +39,7 @@ async function bootstrap() {
   app.useGlobalFilters(
     new GlobalExceptionFilter(await app.resolve(PinoLogger)),
   );
+  configureSwagger(app);
   const fastify = app.getHttpAdapter().getInstance();
   fastify.addHook('onRequest', (request, reply, done) => {
     reply.header('x-request-id', request.id);

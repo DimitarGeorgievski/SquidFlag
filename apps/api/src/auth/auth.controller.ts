@@ -13,15 +13,19 @@ import { Throttle } from '@nestjs/throttler';
 import {
   ApiTags,
   ApiOperation,
-  ApiResponse,
   ApiCookieAuth,
+  ApiOkResponse,
+  ApiCreatedResponse,
+  ApiUnauthorizedResponse,
+  ApiResponse,
+  ApiBody,
 } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { Public } from './guards/public.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
-import { loginDtoSchema, LoginDto } from './dto/login.dto';
 import { registerDtoSchema, RegisterDto } from './dto/register.dto';
+import { loginDtoSchema, LoginDto } from './dto/login.dto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 const authResponseExample = {
@@ -39,8 +43,33 @@ export class AuthController {
   @Post('register')
   @Public()
   @Throttle({ long: { limit: 3, ttl: 3_600_000 } })
-  @ApiOperation({ summary: 'Bootstrap registration (first user only)' })
-  @ApiResponse({ status: 201, example: authResponseExample })
+  @ApiOperation({
+    summary: 'Bootstrap registration (first user only)',
+    description:
+      'Allows registration only while the initial bootstrap is available. Limited to 3 requests per hour.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['email', 'password'],
+      properties: {
+        email: {
+          type: 'string',
+          format: 'email',
+          example: 'user@example.com',
+        },
+        password: {
+          type: 'string',
+          minLength: 8,
+          example: 'SecurePassword123!',
+        },
+      },
+    },
+  })
+  @ApiCreatedResponse({
+    description: 'User successfully registered',
+    example: authResponseExample,
+  })
   @ApiResponse({ status: 409, description: 'Bootstrap already complete' })
   @HttpCode(HttpStatus.CREATED)
   async register(
@@ -54,9 +83,34 @@ export class AuthController {
   @Post('login')
   @Public()
   @Throttle({ short: { limit: 5, ttl: 60_000 } })
-  @ApiOperation({ summary: 'User login' })
-  @ApiResponse({ status: 200, example: authResponseExample })
-  @ApiResponse({ status: 401, description: 'Invalid credentials' })
+  @ApiOperation({
+    summary: 'User login',
+    description:
+      'Authenticates a user and issues authentication cookies. Limited to 5 requests per minute.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['email', 'password'],
+      properties: {
+        email: {
+          type: 'string',
+          format: 'email',
+          example: 'user@example.com',
+        },
+        password: {
+          type: 'string',
+          minLength: 1,
+          example: 'SecurePassword123!',
+        },
+      },
+    },
+  })
+  @ApiOkResponse({
+    description: 'Successfully authenticated',
+    example: authResponseExample,
+  })
+  @ApiUnauthorizedResponse({ description: 'Invalid credentials' })
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() body: LoginDto,
@@ -69,9 +123,17 @@ export class AuthController {
   @Post('refresh')
   @Public()
   @Throttle({ short: { limit: 10, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Refresh access and refresh tokens' })
-  @ApiResponse({ status: 200, example: authResponseExample })
-  @ApiResponse({ status: 401, description: 'Invalid or expired refresh token' })
+  @ApiOperation({
+    summary: 'Refresh access and refresh tokens',
+    description:
+      'Uses the refresh_token cookie to rotate authentication tokens. Limited to 10 requests per minute.',
+  })
+  @ApiCookieAuth('refresh_token')
+  @ApiOkResponse({
+    description: 'Tokens successfully refreshed',
+    example: authResponseExample,
+  })
+  @ApiUnauthorizedResponse({ description: 'Invalid or expired refresh token' })
   @HttpCode(HttpStatus.OK)
   async refresh(
     @Res({ passthrough: true }) res: FastifyReply,
@@ -82,8 +144,16 @@ export class AuthController {
 
   @Post('logout')
   @Public()
-  @ApiOperation({ summary: 'User logout' })
-  @ApiResponse({ status: 200, example: { ok: true } })
+  @ApiOperation({
+    summary: 'User logout',
+    description:
+      'Invalidates the refresh token and clears authentication cookies.',
+  })
+  @ApiCookieAuth('refresh_token')
+  @ApiOkResponse({
+    description: 'Successfully logged out',
+    example: { ok: true },
+  })
   @HttpCode(HttpStatus.OK)
   async logout(
     @Res({ passthrough: true }) res: FastifyReply,
@@ -96,8 +166,8 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Get current user and organization memberships' })
-  @ApiResponse({ status: 200 })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiOkResponse({ description: 'Current user and organization memberships' })
+  @ApiUnauthorizedResponse({ description: 'Unauthorized' })
   @HttpCode(HttpStatus.OK)
   me(@CurrentUser() user: { sub: string; email: string }) {
     return this.authService.getCurrentUser(user.sub);

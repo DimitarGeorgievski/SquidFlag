@@ -4,6 +4,7 @@ import { AuthController } from './auth.controller';
 import type { AuthService } from './auth.service';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { mockDeep } from 'jest-mock-extended';
+import type { MembershipRole } from 'generated/prisma/client';
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -171,12 +172,68 @@ describe('AuthController', () => {
   });
 
   describe('me', () => {
-    it('returns user from JWT payload without DB lookup', () => {
+    it('returns current user with organization memberships from AuthService', async () => {
       const payload = { sub: 'user-123', email: 'test@example.com' };
-      const result = controller.me(payload);
-      expect(result).toEqual({
-        user: { id: 'user-123', email: 'test@example.com' },
-      });
+
+      const expected = {
+        user: {
+          id: 'user-123',
+          email: 'test@example.com',
+        },
+        memberships: [
+          {
+            organizationId: 'org-123',
+            organizationName: 'Test Organization',
+            organizationSlug: 'test-organization',
+            role: 'OWNER' as MembershipRole,
+          },
+        ],
+      };
+
+      mockAuthService.getCurrentUser.mockResolvedValue(expected);
+
+      const result = await controller.me(payload);
+
+      expect(mockAuthService.getCurrentUser.mock.calls).toHaveLength(1);
+      expect(mockAuthService.getCurrentUser.mock.calls[0]?.[0]).toBe(
+        'user-123',
+      );
+      expect(result).toEqual(expected);
+    });
+
+    it('returns empty memberships when user has no organizations', async () => {
+      const payload = { sub: 'user-123', email: 'test@example.com' };
+
+      const expected = {
+        user: {
+          id: 'user-123',
+          email: 'test@example.com',
+        },
+        memberships: [],
+      };
+
+      mockAuthService.getCurrentUser.mockResolvedValue(expected);
+
+      const result = await controller.me(payload);
+
+      expect(result).toEqual(expected);
+    });
+
+    it('propagates UnauthorizedException when user does not exist or is disabled', async () => {
+      const payload = { sub: 'user-123', email: 'test@example.com' };
+
+      mockAuthService.getCurrentUser.mockRejectedValue(
+        new UnauthorizedException('User not found or disabled'),
+      );
+
+      await expect(controller.me(payload)).rejects.toThrow(
+        UnauthorizedException,
+      );
+
+      expect(mockAuthService.getCurrentUser.mock.calls).toHaveLength(1);
+      expect(mockAuthService.getCurrentUser.mock.calls[0]?.[0]).toBe(
+        'user-123',
+      );
     });
   });
 });

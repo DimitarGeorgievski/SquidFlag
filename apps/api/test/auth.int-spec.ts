@@ -98,7 +98,10 @@ describe('Auth integration tests', () => {
     });
     const meRes = await getMe(loginCookies);
     expect(meRes.statusCode).toBe(HttpStatus.OK);
-    expect(meRes.json()).toEqual({ user: { id: expect.any(String), email } });
+    expect(meRes.json()).toEqual({
+      user: { id: expect.any(String), email },
+      memberships: [],
+    });
     let currentCookies = loginCookies;
     for (let i = 0; i < 3; i++) {
       const { res: refreshRes, cookies: refreshCookies } =

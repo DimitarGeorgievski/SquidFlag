@@ -21,6 +21,7 @@ import { AuthEventDlqController } from './auth/auth-event-dlq.controller';
 import { PlatformOperatorGuard } from './auth/guards/platform-operator.guard';
 import { SdkKeyModule } from './sdk-key/sdk-key.module';
 import { SentryModule } from '@sentry/nestjs/setup';
+import { EvaluatorModule } from './evaluator/evaluator.module';
 
 @Module({})
 export class AppModule {
@@ -38,6 +39,7 @@ export class AppModule {
               PrismaModule.register(config),
               OrgModule,
               EnvModule,
+              EvaluatorModule.register(config),
               AuthModule.register(config),
               FlagModule,
               SdkKeyModule.register(config),

@@ -18,7 +18,41 @@ import {
 import { CurrentUser } from 'src/auth/decorators/current-user.decorator';
 import { OrgPermissionGuard } from 'src/rbac/rbac.guard';
 import { RequireOrgPermission } from 'src/rbac/org-permission.decorator';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiForbiddenResponse,
+  ApiParam,
+  ApiBody,
+} from '@nestjs/swagger';
 
+const environmentResponseSchema = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', example: '018f1a2b-3c4d-7e8f-9a0b-1c2d3e4f5a6b' },
+    key: { type: 'string', example: 'production' },
+    name: { type: 'string', example: 'Production' },
+    organizationId: {
+      type: 'string',
+      example: '018f1a2b-3c4d-7e8f-9a0b-1c2d3e4f5a6b',
+    },
+    projectId: {
+      type: 'string',
+      example: '018f1a2b-3c4d-7e8f-9a0b-1c2d3e4f5a6b',
+    },
+    createdAt: { type: 'string', format: 'date-time' },
+    updatedAt: { type: 'string', format: 'date-time' },
+    archivedAt: {
+      type: 'string',
+      format: 'date-time',
+      nullable: true,
+    },
+  },
+} as const;
+
+@ApiTags('environments')
 @Controller('organizations')
 @UseGuards(OrgPermissionGuard)
 export class EnvController {
@@ -26,6 +60,37 @@ export class EnvController {
 
   @Post(':orgId/projects/:projectId/environments')
   @RequireOrgPermission('environment:create')
+  @ApiOperation({ summary: 'Create environment' })
+  @ApiParam({ name: 'orgId', description: 'Organization ID' })
+  @ApiParam({ name: 'projectId', description: 'Project ID' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['name', 'key'],
+      properties: {
+        name: {
+          type: 'string',
+          minLength: 1,
+          example: 'Production',
+        },
+        key: {
+          type: 'string',
+          maxLength: 63,
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$',
+          example: 'production',
+          description:
+            'Lowercase alphanumeric characters separated by single hyphens.',
+        },
+      },
+    },
+  })
+  @ApiCreatedResponse({
+    description: 'Environment created successfully',
+    schema: environmentResponseSchema,
+  })
+  @ApiForbiddenResponse({
+    description: 'Insufficient organization permissions',
+  })
   async create(
     @Param('orgId') orgId: string,
     @Param('projectId') projectId: string,
@@ -37,6 +102,19 @@ export class EnvController {
 
   @Get(':orgId/projects/:projectId/environments')
   @RequireOrgPermission('environment:view')
+  @ApiOperation({ summary: 'List environments in project' })
+  @ApiParam({ name: 'orgId', description: 'Organization ID' })
+  @ApiParam({ name: 'projectId', description: 'Project ID' })
+  @ApiOkResponse({
+    description: 'Environments retrieved successfully',
+    schema: {
+      type: 'array',
+      items: environmentResponseSchema,
+    },
+  })
+  @ApiForbiddenResponse({
+    description: 'Insufficient organization permissions',
+  })
   async list(
     @Param('orgId') orgId: string,
     @Param('projectId') projectId: string,
@@ -46,6 +124,17 @@ export class EnvController {
 
   @Get(':orgId/projects/:projectId/environments/:envId')
   @RequireOrgPermission('environment:view')
+  @ApiOperation({ summary: 'Retrieve environment' })
+  @ApiParam({ name: 'orgId', description: 'Organization ID' })
+  @ApiParam({ name: 'projectId', description: 'Project ID' })
+  @ApiParam({ name: 'envId', description: 'Environment ID' })
+  @ApiOkResponse({
+    description: 'Environment retrieved successfully',
+    schema: environmentResponseSchema,
+  })
+  @ApiForbiddenResponse({
+    description: 'Insufficient organization permissions',
+  })
   async retrieve(
     @Param('orgId') orgId: string,
     @Param('projectId') projectId: string,
@@ -56,6 +145,30 @@ export class EnvController {
 
   @Patch(':orgId/projects/:projectId/environments/:envId')
   @RequireOrgPermission('environment:rename')
+  @ApiOperation({ summary: 'Rename environment' })
+  @ApiParam({ name: 'orgId', description: 'Organization ID' })
+  @ApiParam({ name: 'projectId', description: 'Project ID' })
+  @ApiParam({ name: 'envId', description: 'Environment ID' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['name'],
+      properties: {
+        name: {
+          type: 'string',
+          minLength: 1,
+          example: 'Staging',
+        },
+      },
+    },
+  })
+  @ApiOkResponse({
+    description: 'Environment renamed successfully',
+    schema: environmentResponseSchema,
+  })
+  @ApiForbiddenResponse({
+    description: 'Insufficient organization permissions',
+  })
   async rename(
     @Param('orgId') orgId: string,
     @Param('projectId') projectId: string,
@@ -75,6 +188,26 @@ export class EnvController {
   @Patch(':orgId/projects/:projectId/environments/:envId/archive')
   @RequireOrgPermission('environment:archive')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Archive environment' })
+  @ApiParam({ name: 'orgId', description: 'Organization ID' })
+  @ApiParam({ name: 'projectId', description: 'Project ID' })
+  @ApiParam({ name: 'envId', description: 'Environment ID' })
+  @ApiOkResponse({
+    description: 'Environment archived successfully',
+    schema: {
+      ...environmentResponseSchema,
+      properties: {
+        ...environmentResponseSchema.properties,
+        success: {
+          type: 'boolean',
+          example: true,
+        },
+      },
+    },
+  })
+  @ApiForbiddenResponse({
+    description: 'Insufficient organization permissions',
+  })
   async archive(
     @Param('orgId') orgId: string,
     @Param('projectId') projectId: string,
@@ -87,6 +220,7 @@ export class EnvController {
       envId,
       user.sub,
     );
+
     return {
       ...environment,
       success: true,
