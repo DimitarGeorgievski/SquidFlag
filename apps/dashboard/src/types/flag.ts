@@ -35,3 +35,20 @@ export type GlobalFlagItem = {
     enabled: boolean | null;
   }[];
 };
+export type FlagDetailResponse = {
+  flag: FeatureFlagResponse;
+  config: FlagEnvironmentConfigResponse | null;
+  rules: {
+    id: string;
+    priority: number;
+    conditions: unknown;
+    value: boolean;
+  }[];
+};
+
+export type UpdateFlagPayload = {
+  name?: string;
+  description?: string | null;
+  enabled?: boolean;
+  defaultValue?: boolean;
+};

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { GlobalFlagItem } from '@/types/flag';
 
 type GlobalFlagCardProps = {
@@ -46,14 +47,18 @@ export function GlobalFlagCard({ item }: GlobalFlagCardProps) {
                 : 'bg-muted-foreground/40';
 
           return (
-            <div key={environment.id} className="min-w-24 space-y-1">
+            <Link
+              key={environment.id}
+              href={`/flags/${encodeURIComponent(item.flag.key)}?organizationId=${item.flag.organizationId}&projectId=${item.flag.projectId}&environmentId=${environment.id}`}
+              className="min-w-24 space-y-1 rounded-md transition-colors hover:bg-muted/50"
+            >
               <p className="text-sm font-medium text-muted-foreground">{environment.name}</p>
 
               <div className="flex items-center gap-2">
                 <span className={`size-2 shrink-0 rounded-full ${statusColor}`} />
                 <span className="text-sm">{status}</span>
               </div>
-            </div>
+            </Link>
           );
         })}
       </div>

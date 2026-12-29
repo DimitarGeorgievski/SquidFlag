@@ -1022,18 +1022,16 @@ export class FlagService {
         },
       },
     });
-    if (!config) {
-      throw new NotFoundException('Flag configuration not found');
-    }
     return {
       flag,
       config,
-      rules: config.flagRules.map((rule) => ({
-        id: rule.id,
-        priority: rule.priority,
-        conditions: rule.conditions,
-        value: rule.result,
-      })),
+      rules:
+        config?.flagRules.map((rule) => ({
+          id: rule.id,
+          priority: rule.priority,
+          conditions: rule.conditions,
+          value: rule.result,
+        })) ?? [],
     };
   }
 
@@ -1102,7 +1100,16 @@ export class FlagService {
         select: { id: true },
       });
 
-      if (!config) {
+      const hasEnvironmentChanges =
+        dto.enabled !== undefined || dto.defaultValue !== undefined;
+      const hasFlagChanges =
+        validatedDto.name !== undefined ||
+        validatedDto.description !== undefined;
+
+      if (!hasFlagChanges && !hasEnvironmentChanges) {
+        throw new BadRequestException('At least one field must be provided');
+      }
+      if (!config && hasEnvironmentChanges) {
         throw new NotFoundException('Flag configuration not found');
       }
 
@@ -1125,14 +1132,6 @@ export class FlagService {
           : {}),
       };
 
-      if (
-        !flagData &&
-        Object.keys(configData).length === 0 &&
-        descriptionData?.description === undefined
-      ) {
-        throw new BadRequestException('At least one field must be provided');
-      }
-
       const updateFlagData: Prisma.FeatureFlagUpdateInput = {
         ...flagData,
         ...descriptionData,
@@ -1148,8 +1147,8 @@ export class FlagService {
               where: { id: flag.id },
             });
 
-      const updatedConfig =
-        Object.keys(configData).length > 0
+      const updatedConfig = config
+        ? Object.keys(configData).length > 0
           ? await tx.flagEnvironmentConfig.update({
               where: { id: config.id },
               data: configData,
@@ -1166,16 +1165,24 @@ export class FlagService {
                   orderBy: { priority: 'asc' },
                 },
               },
-            });
-      const updatedEnv = await tx.environment.update({
-        where: { id: env.id },
-        data: {
-          draftRevision: { increment: 1 },
-        },
-        select: {
-          draftRevision: true,
-        },
-      });
+            })
+        : null;
+      const updatedEnv = hasEnvironmentChanges
+        ? await tx.environment.update({
+            where: { id: env.id },
+            data: {
+              draftRevision: { increment: 1 },
+            },
+            select: {
+              draftRevision: true,
+            },
+          })
+        : await tx.environment.findUniqueOrThrow({
+            where: { id: env.id },
+            select: {
+              draftRevision: true,
+            },
+          });
       await tx.auditLog.create({
         data: {
           organizationId: resolvedOrgId,

@@ -1,15 +1,20 @@
+import Link from 'next/link';
 import { FeatureFlagResponse, FlagEnvironmentConfigResponse } from '@/types/flag';
 
 type FlagCardProps = {
   flag: FeatureFlagResponse;
   config?: FlagEnvironmentConfigResponse;
+  environmentId: string;
 };
 
-export function FlagCard({ flag, config }: FlagCardProps) {
+export function FlagCard({ flag, config, environmentId }: FlagCardProps) {
   const enabled = config?.enabled ?? false;
 
   return (
-    <div className="grid gap-3 px-5 py-4 lg:grid-cols-[1.1fr_1fr_2fr_0.8fr] lg:items-center lg:gap-4">
+    <Link
+      href={`/flags/${encodeURIComponent(flag.key)}?organizationId=${flag.organizationId}&projectId=${flag.projectId}&environmentId=${environmentId}`}
+      className="grid gap-3 px-5 py-4 transition-colors hover:bg-muted/40 lg:grid-cols-[1.1fr_1fr_2fr_0.8fr] lg:items-center lg:gap-4"
+    >
       <div className="min-w-0">
         <p className="text-base font-medium">{flag.name}</p>
       </div>
@@ -36,6 +41,6 @@ export function FlagCard({ flag, config }: FlagCardProps) {
         />
         <span className="text-muted-foreground">{enabled ? 'Enabled' : 'Disabled'}</span>
       </div>
-    </div>
+    </Link>
   );
 }

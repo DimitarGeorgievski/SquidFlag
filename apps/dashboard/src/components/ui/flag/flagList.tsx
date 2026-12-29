@@ -4,9 +4,10 @@ import { FlagCard } from './flagCard';
 type FlagListProps = {
   flags: FeatureFlagResponse[];
   configs: FlagEnvironmentConfigResponse[];
+  environmentId: string;
 };
 
-export function FlagList({ flags, configs }: FlagListProps) {
+export function FlagList({ flags, configs, environmentId }: FlagListProps) {
   const configByFlagId = new Map(configs.map((config) => [config.flagId, config]));
 
   return (
@@ -20,7 +21,12 @@ export function FlagList({ flags, configs }: FlagListProps) {
 
       <div className="divide-y divide-border">
         {flags.map((flag) => (
-          <FlagCard key={flag.id} flag={flag} config={configByFlagId.get(flag.id)} />
+          <FlagCard
+            key={flag.id}
+            flag={flag}
+            environmentId={environmentId}
+            config={configByFlagId.get(flag.id)}
+          />
         ))}
       </div>
     </div>

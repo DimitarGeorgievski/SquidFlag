@@ -126,6 +126,7 @@ export default function ProjectDetailsPage() {
         ) : (
           <div className="flex flex-wrap gap-2">
             {environments.map((environment) => {
+              console.log(environment.name, environment.id);
               const isSelected = environment.id === selectedEnvironment?.id;
 
               return (
@@ -133,9 +134,13 @@ export default function ProjectDetailsPage() {
                   key={environment.id}
                   type="button"
                   onClick={() => {
-                    router.replace(`/projects/${project.id}?environmentId=${environment.id}`, {
+                    const nextUrl = new URL(window.location.href);
+                    nextUrl.searchParams.set('environmentId', environment.id);
+
+                    router.replace(`${nextUrl.pathname}${nextUrl.search}`, {
                       scroll: false,
                     });
+
                     setSearch('');
                   }}
                   className={`rounded-md cursor-pointer border px-4 py-2 text-sm font-medium transition-colors ${
@@ -154,6 +159,7 @@ export default function ProjectDetailsPage() {
 
       {selectedEnvironment && (
         <ProjectFlagsSection
+          environmentId={selectedEnvironment.id}
           organizationId={project.organizationId}
           environmentName={selectedEnvironment.name}
           flags={flagsQuery.data?.flags ?? []}

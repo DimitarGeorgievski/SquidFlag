@@ -11,3 +11,10 @@ export const createFlagSchema = z.object({
   enabled: z.boolean(),
   defaultValue: z.boolean(),
 });
+
+export const updateFlagSchema = z.object({
+  name: z.string().trim().min(1, 'Flag name is required.'),
+  description: z.string().max(500, 'Description must be 500 characters or fewer.'),
+  enabled: z.boolean(),
+  defaultValue: z.boolean(),
+});

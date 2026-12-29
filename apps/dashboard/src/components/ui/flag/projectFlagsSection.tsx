@@ -16,10 +16,12 @@ type ProjectFlagsSectionProps = {
   isLoading: boolean;
   isError: boolean;
   createHref: string;
+  environmentId: string;
 };
 
 export function ProjectFlagsSection({
   organizationId,
+  environmentId,
   environmentName,
   flags,
   configs,
@@ -53,7 +55,7 @@ export function ProjectFlagsSection({
           <FlagEmptyState searching={Boolean(search.trim())} createHref={createHref} />
         </Can>
       ) : (
-        <FlagList flags={filteredFlags} configs={configs} />
+        <FlagList flags={filteredFlags} environmentId={environmentId} configs={configs} />
       )}
     </section>
   );
