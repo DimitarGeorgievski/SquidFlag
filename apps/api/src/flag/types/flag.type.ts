@@ -28,10 +28,7 @@ export interface FlagConfigurationDifferences {
 }
 
 export type ConfigurationComparisonStatus =
-  | 'match'
-  | 'different'
-  | 'single-configuration'
-  | 'not-configured';
+  'match' | 'different' | 'single-configuration' | 'not-configured';
 
 export interface FlagConfigurationComparison {
   flagKey: string;

@@ -18,7 +18,6 @@ import { getArchivedProjects, restoreProject } from '@/lib/dashboardApi';
 
 type ProjectTab = 'active' | 'archived';
 
-
 export default function ProjectsPage() {
   const queryClient = useQueryClient();
   const { projects, isLoading, isError, refetch } = useDashboardOverview();

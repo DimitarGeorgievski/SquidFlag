@@ -17,7 +17,6 @@ import { getArchivedOrganizations, restoreOrganization } from '@/lib/dashboardAp
 
 type Tab = 'active' | 'archived';
 
-
 export default function OrganizationsPage() {
   const { state } = useAuth();
   const queryClient = useQueryClient();

@@ -91,7 +91,7 @@ export default function ActivityPage() {
           <button
             type="button"
             onClick={() => auditQuery.refetch()}
-            className="mt-3 text-sm font-medium text-foreground underline underline-offset-4"
+            className="mt-3 cursor-pointer text-sm font-medium text-foreground underline underline-offset-4"
           >
             Try again
           </button>
