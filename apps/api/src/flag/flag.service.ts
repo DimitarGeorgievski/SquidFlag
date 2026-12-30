@@ -1844,12 +1844,12 @@ export class FlagService {
         flags,
         payload,
       );
+      const nextRevision = env.draftRevision + 1;
       await tx.environment.update({
         where: { id: env.id },
         data: {
-          draftRevision: {
-            increment: 1,
-          },
+          draftRevision: nextRevision,
+          publishedRevision: nextRevision,
         },
       });
       return {
@@ -2521,6 +2521,12 @@ export class FlagService {
             data: {
               status: 'ACTIVE',
               activatedAt: new Date(),
+            },
+          });
+          await tx.environment.update({
+            where: { id: env.id },
+            data: {
+              publishedRevision: currentEnvironment.draftRevision,
             },
           });
 

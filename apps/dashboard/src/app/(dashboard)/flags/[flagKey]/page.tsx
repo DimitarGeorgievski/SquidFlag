@@ -17,6 +17,8 @@ import { DashboardLoadingState } from '@/components/ui/dashboard/dashboardLoadin
 import { DashboardErrorState } from '@/components/ui/dashboard/dashboardErrorState';
 import { DashboardEmptyState } from '@/components/ui/dashboard/dashboardEmptyState';
 import { Can } from '@/components/ui/auth/can';
+import { RuleManagement } from '@/components/ui/flag/ruleManagment';
+import { DeploymentPanel } from '@/components/ui/flag/deploymentPanel';
 
 type EditFlagFormProps = {
   organizationId: string;
@@ -401,7 +403,7 @@ export default function FlagDetailsPage() {
     );
   }
 
-  const { flag, config } = flagQuery.data;
+  const { flag, config, rules } = flagQuery.data;
 
   return (
     <div className="mx-auto w-full max-w-300 space-y-8">
@@ -515,6 +517,21 @@ export default function FlagDetailsPage() {
           }}
         />
       </Can>
+      <DeploymentPanel
+        organizationId={organizationId}
+        projectId={projectId}
+        environmentId={selectedEnvironment.id}
+        environmentName={selectedEnvironment.name}
+        flagKey={flagKey}
+      />
+      <RuleManagement
+        organizationId={organizationId}
+        projectId={projectId}
+        environmentId={selectedEnvironment.id}
+        flagKey={flagKey}
+        hasConfig={config !== null}
+        rules={rules}
+      />
     </div>
   );
 }

@@ -2,12 +2,20 @@ import { ArchivedProject, ProjectResponse } from '@/types/project';
 import { axiosClient } from './axiosClient';
 import { ArchivedEnvironment, EnvironmentResponse } from '@/types/environment';
 import {
+  CreateRulePayload,
   DashboardFlagsResponse,
+  DeploymentActionResponse,
+  DeploymentHistoryItem,
+  DeploymentPublishResponse,
+  DeploymentStatusResponse,
   FeatureFlagResponse,
   FlagDetailResponse,
   FlagEnvironmentConfigResponse,
+  FlagRuleResponse,
   UpdateFlagPayload,
+  UpdateRulePayload,
 } from '@/types/flag';
+import { CreateSdkKeyResponse, RotateSdkKeyResponse, SdkKeyResponse } from '@/types/sdk';
 
 export type OrganizationCreationResponse = {
   organization: {
@@ -295,6 +303,208 @@ export async function updateFlag(
         envId: environmentId,
       },
     },
+  );
+
+  return response.data;
+}
+
+export async function createRule(
+  organizationId: string,
+  projectId: string,
+  environmentId: string,
+  flagKey: string,
+  dto: CreateRulePayload,
+): Promise<FlagRuleResponse> {
+  const response = await axiosClient.post<{
+    id: string;
+    priority: number;
+    conditions: FlagRuleResponse['conditions'];
+    result: boolean;
+  }>(`${getApiBase()}/flags/${encodeURIComponent(flagKey)}/rules`, dto, {
+    params: {
+      orgId: organizationId,
+      projId: projectId,
+      envId: environmentId,
+    },
+  });
+
+  return { ...response.data, value: response.data.result };
+}
+
+export async function updateRule(
+  organizationId: string,
+  projectId: string,
+  environmentId: string,
+  flagKey: string,
+  ruleId: string,
+  dto: UpdateRulePayload,
+): Promise<void> {
+  await axiosClient.patch(
+    `${getApiBase()}/flags/${encodeURIComponent(flagKey)}/rules/${ruleId}`,
+    dto,
+    {
+      params: {
+        orgId: organizationId,
+        projId: projectId,
+        envId: environmentId,
+      },
+    },
+  );
+}
+
+export async function deleteRule(
+  organizationId: string,
+  projectId: string,
+  environmentId: string,
+  flagKey: string,
+  ruleId: string,
+): Promise<void> {
+  await axiosClient.delete(`${getApiBase()}/flags/${encodeURIComponent(flagKey)}/rules/${ruleId}`, {
+    params: {
+      orgId: organizationId,
+      projId: projectId,
+      envId: environmentId,
+    },
+  });
+}
+
+export async function getDeploymentStatus(
+  organizationId: string,
+  projectId: string,
+  environmentId: string,
+): Promise<DeploymentStatusResponse> {
+  const response = await axiosClient.get<DeploymentStatusResponse>(
+    `${getApiBase()}/organizations/${organizationId}/projects/${projectId}/environments/${environmentId}/deployment`,
+  );
+
+  return response.data;
+}
+
+export async function getDeploymentHistory(
+  organizationId: string,
+  projectId: string,
+  environmentId: string,
+): Promise<DeploymentHistoryItem[]> {
+  const response = await axiosClient.get<DeploymentHistoryItem[]>(
+    `${getApiBase()}/organizations/${organizationId}/projects/${projectId}/environments/${environmentId}/deployment/history`,
+  );
+
+  return response.data;
+}
+
+export async function publishDeployment(
+  organizationId: string,
+  projectId: string,
+  environmentId: string,
+  flagKey: string,
+): Promise<DeploymentPublishResponse> {
+  const response = await axiosClient.post<DeploymentPublishResponse>(
+    `${getApiBase()}/flags/${encodeURIComponent(flagKey)}/publish`,
+    null,
+    {
+      params: {
+        orgId: organizationId,
+        projId: projectId,
+        envId: environmentId,
+      },
+    },
+  );
+
+  return response.data;
+}
+
+export async function discardDeployment(
+  organizationId: string,
+  projectId: string,
+  environmentId: string,
+  flagKey: string,
+): Promise<DeploymentActionResponse> {
+  const response = await axiosClient.post<DeploymentActionResponse>(
+    `${getApiBase()}/flags/${encodeURIComponent(flagKey)}/draft/discard`,
+    null,
+    {
+      params: {
+        orgId: organizationId,
+        projId: projectId,
+        envId: environmentId,
+      },
+    },
+  );
+
+  return response.data;
+}
+
+export async function revertDeployment(
+  organizationId: string,
+  projectId: string,
+  environmentId: string,
+  flagKey: string,
+  targetVersion: number,
+): Promise<DeploymentActionResponse> {
+  const response = await axiosClient.post<DeploymentActionResponse>(
+    `${getApiBase()}/flags/${encodeURIComponent(flagKey)}/draft/revert`,
+    { targetVersion },
+    {
+      params: {
+        orgId: organizationId,
+        projId: projectId,
+        envId: environmentId,
+      },
+    },
+  );
+
+  return response.data;
+}
+
+export async function getSdkKeys(organizationId: string): Promise<SdkKeyResponse[]> {
+  const response = await axiosClient.get<SdkKeyResponse[]>(`${getApiBase()}/sdk-keys`, {
+    params: { orgId: organizationId },
+  });
+
+  return response.data;
+}
+
+export async function getSdkKey(organizationId: string, keyId: string): Promise<SdkKeyResponse> {
+  const response = await axiosClient.get<SdkKeyResponse>(
+    `${getApiBase()}/sdk-keys/organizations/${organizationId}/sdk-keys/${encodeURIComponent(keyId)}`,
+  );
+
+  return response.data;
+}
+
+export async function createSdkKey(
+  organizationId: string,
+  dto: {
+    projectId?: string;
+    environmentId?: string;
+    expiresAt?: string;
+  } = {},
+): Promise<CreateSdkKeyResponse> {
+  const response = await axiosClient.post<CreateSdkKeyResponse>(
+    `${getApiBase()}/sdk-keys/organizations/${organizationId}/sdk-keys`,
+    dto,
+  );
+
+  return response.data;
+}
+
+export async function rotateSdkKey(
+  organizationId: string,
+  keyId: string,
+): Promise<RotateSdkKeyResponse> {
+  const response = await axiosClient.post<RotateSdkKeyResponse>(
+    `${getApiBase()}/sdk-keys/organizations/${organizationId}/sdk-keys/${encodeURIComponent(keyId)}/rotate`,
+  );
+
+  return response.data;
+}
+
+export async function revokeSdkKey(
+  organizationId: string,
+  keyId: string,
+): Promise<{ success: boolean }> {
+  const response = await axiosClient.post<{ success: boolean }>(
+    `${getApiBase()}/sdk-keys/organizations/${organizationId}/sdk-keys/${encodeURIComponent(keyId)}/revoke`,
   );
 
   return response.data;

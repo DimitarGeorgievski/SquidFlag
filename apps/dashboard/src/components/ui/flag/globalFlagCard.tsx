@@ -6,17 +6,31 @@ type GlobalFlagCardProps = {
 };
 
 export function GlobalFlagCard({ item }: GlobalFlagCardProps) {
+  const firstEnvironment = item.environments[0];
+
+  const href = firstEnvironment
+    ? `/flags/${encodeURIComponent(item.flag.key)}?organizationId=${item.flag.organizationId}&projectId=${item.flag.projectId}&environmentId=${firstEnvironment.id}`
+    : undefined;
+
   return (
-    <div className="grid gap-4 px-5 py-4 lg:grid-cols-[1.1fr_1fr_1.5fr_1fr_2fr] lg:items-center">
-      <div className="min-w-0">
+    <div className="relative grid gap-4 px-5 py-4 transition-colors hover:bg-muted/30 lg:grid-cols-[1.1fr_1fr_1.5fr_1fr_2fr] lg:items-center">
+      {href && (
+        <Link
+          href={href}
+          aria-label={`Open ${item.flag.name}`}
+          className="absolute inset-0 rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        />
+      )}
+
+      <div className="pointer-events-none min-w-0">
         <p className="text-base font-medium">{item.flag.name}</p>
       </div>
 
-      <div className="min-w-0">
+      <div className="pointer-events-none min-w-0">
         <p className="break-all font-mono text-sm">{item.flag.key}</p>
       </div>
 
-      <div className="min-w-0">
+      <div className="pointer-events-none min-w-0">
         <p className="line-clamp-2 wrap-break-word text-base text-muted-foreground">
           {item.flag.description
             ? item.flag.description.length > 120
@@ -26,11 +40,11 @@ export function GlobalFlagCard({ item }: GlobalFlagCardProps) {
         </p>
       </div>
 
-      <div className="min-w-0">
+      <div className="pointer-events-none min-w-0">
         <p className="text-base">{item.projectName}</p>
       </div>
 
-      <div className="flex flex-wrap gap-x-5 gap-y-3">
+      <div className="relative z-10 flex flex-wrap gap-x-5 gap-y-3">
         {item.environments.map((environment) => {
           const status =
             environment.enabled === null

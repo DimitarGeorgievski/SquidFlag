@@ -57,6 +57,30 @@ const environmentResponseSchema = {
 @UseGuards(OrgPermissionGuard)
 export class EnvController {
   constructor(private readonly envService: EnvService) {}
+
+  @Get(':orgId/projects/:projectId/environments/:envId/deployment')
+  @RequireOrgPermission('environment:view')
+  @ApiOperation({ summary: 'Get environment deployment status' })
+  @ApiOkResponse({ description: 'Deployment status retrieved successfully' })
+  async getDeploymentStatus(
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Param('envId') envId: string,
+  ) {
+    return this.envService.getDeploymentStatus(orgId, projectId, envId);
+  }
+
+  @Get(':orgId/projects/:projectId/environments/:envId/deployment/history')
+  @RequireOrgPermission('environment:view')
+  @ApiOperation({ summary: 'Get environment deployment history' })
+  @ApiOkResponse({ description: 'Deployment history retrieved successfully' })
+  async getDeploymentHistory(
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Param('envId') envId: string,
+  ) {
+    return this.envService.getDeploymentHistory(orgId, projectId, envId);
+  }
   @Patch(':orgId/projects/:projectId/environments/:envId/restore')
   @RequireOrgPermission('environment:restore')
   @HttpCode(HttpStatus.OK)

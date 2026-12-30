@@ -8,7 +8,7 @@ type PaginationProps = {
   onPageChange: (page: number) => void;
 };
 
-const PAGE_SIZE = 10;
+export const PAGE_SIZE = 10;
 
 export function Pagination({ page, totalItems, onPageChange }: PaginationProps) {
   const totalPages = Math.ceil(totalItems / PAGE_SIZE);

@@ -10,7 +10,7 @@ import { DashboardPageHeader } from '@/components/ui/dashboard/dashboardPageHead
 import { DashboardLoadingState } from '@/components/ui/dashboard/dashboardLoadingState';
 import { DashboardErrorState } from '@/components/ui/dashboard/dashboardErrorState';
 import { DashboardEmptyState } from '@/components/ui/dashboard/dashboardEmptyState';
-import { Pagination } from '@/components/ui/pagination';
+import { PAGE_SIZE, Pagination } from '@/components/ui/pagination';
 import { EnvironmentSearch } from '@/components/ui/environment/environmentSearch';
 import { EnvironmentList } from '@/components/ui/environment/environmentList';
 import { ArchivedEnvironmentCard } from '@/components/ui/environment/archivedEnvironmentCard';
@@ -19,7 +19,6 @@ import { ProjectResponse } from '@/types/project';
 
 type EnvironmentTab = 'active' | 'archived';
 
-const PAGE_SIZE = 10;
 
 export default function EnvironmentsPage() {
   const queryClient = useQueryClient();

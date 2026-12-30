@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { createHmac, randomBytes, randomUUID } from 'crypto';
 import { AppEnv } from 'src/platform/config/env.schema';
 import { APP_ENV } from 'src/platform/config/app-env.token';
@@ -30,6 +35,33 @@ export class SdkKeyService {
       .digest('hex');
 
     await this.prisma.$transaction(async (tx) => {
+      if (environmentId && !projectId) {
+        throw new BadRequestException(
+          'Environment-scoped keys require a project',
+        );
+      }
+
+      if (projectId) {
+        const project = await tx.project.findFirst({
+          where: { id: projectId, organizationId },
+          select: { id: true },
+        });
+
+        if (!project) {
+          throw new NotFoundException('Project not found');
+        }
+      }
+
+      if (environmentId && projectId) {
+        const environment = await tx.environment.findFirst({
+          where: { id: environmentId, organizationId, projectId },
+          select: { id: true },
+        });
+
+        if (!environment) {
+          throw new NotFoundException('Environment not found');
+        }
+      }
       const key = await tx.sdkKey.create({
         data: {
           id: randomUUID(),
@@ -43,7 +75,6 @@ export class SdkKeyService {
           createdByUserId: actorUserId,
         },
       });
-
       await tx.sdkKeyOutbox.create({
         data: {
           keyId: key.id,
@@ -168,14 +199,15 @@ export class SdkKeyService {
 
   async rotateKey(
     keyId: string,
+    organizationId: string,
     actorUserId: string,
   ): Promise<{
     newKeyId: string;
     newSecret: string;
     newVersion: number;
   }> {
-    const currentKey = await this.prisma.sdkKey.findUnique({
-      where: { keyId },
+    const currentKey = await this.prisma.sdkKey.findFirst({
+      where: { keyId, organizationId },
     });
 
     if (!currentKey || currentKey.revokedAt !== null) {
@@ -286,10 +318,11 @@ export class SdkKeyService {
 
   async revokeKey(
     keyId: string,
+    organizationId: string,
     actorUserId: string,
   ): Promise<{ success: boolean }> {
-    const key = await this.prisma.sdkKey.findUnique({
-      where: { keyId },
+    const key = await this.prisma.sdkKey.findFirst({
+      where: { keyId, organizationId },
     });
 
     if (!key || key.revokedAt !== null) {
@@ -354,9 +387,9 @@ export class SdkKeyService {
     });
   }
 
-  async getKey(keyId: string) {
-    const key = await this.prisma.sdkKey.findUnique({
-      where: { keyId },
+  async getKey(keyId: string, organizationId: string) {
+    const key = await this.prisma.sdkKey.findFirst({
+      where: { keyId, organizationId },
       select: {
         id: true,
         keyId: true,

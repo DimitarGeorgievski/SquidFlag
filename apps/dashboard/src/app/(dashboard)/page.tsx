@@ -11,7 +11,7 @@ import { DashboardErrorState } from '@/components/ui/dashboard/dashboardErrorSta
 import { useDashboardOverview } from '@/hooks/useDashboardOverview';
 import { DashboardStatGrid } from '@/components/ui/dashboard/dashboardStatGrid';
 import { useState } from 'react';
-import { Pagination } from '@/components/ui/pagination';
+import { PAGE_SIZE, Pagination } from '@/components/ui/pagination';
 import Link from 'next/link';
 import { OverviewProjectCard } from '@/components/ui/project/overviewProjectCard';
 import { Button } from '@/components/ui/button';
@@ -20,7 +20,6 @@ import { Can } from '@/components/ui/auth/can';
 export default function Home() {
   const { projects, stats, isLoading, isError, refetch } = useDashboardOverview();
   const [page, setPage] = useState(1);
-  const PAGE_SIZE = 10;
   const totalPages = Math.max(1, Math.ceil(projects.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const paginatedProjects = projects.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);

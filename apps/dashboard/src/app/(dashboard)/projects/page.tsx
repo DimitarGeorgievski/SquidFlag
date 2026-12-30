@@ -9,7 +9,7 @@ import { DashboardSection } from '@/components/ui/dashboard/dashboardSection';
 import { DashboardEmptyState } from '@/components/ui/dashboard/dashboardEmptyState';
 import { DashboardLoadingState } from '@/components/ui/dashboard/dashboardLoadingState';
 import { DashboardErrorState } from '@/components/ui/dashboard/dashboardErrorState';
-import { Pagination } from '@/components/ui/pagination';
+import { PAGE_SIZE, Pagination } from '@/components/ui/pagination';
 import { useDashboardOverview } from '@/hooks/useDashboardOverview';
 import { ProjectList } from '@/components/ui/project/projectList';
 import { ArchivedProjectCard } from '@/components/ui/project/archivedProjectCard';
@@ -18,7 +18,6 @@ import { getArchivedProjects, restoreProject } from '@/lib/dashboardApi';
 
 type ProjectTab = 'active' | 'archived';
 
-const PAGE_SIZE = 10;
 
 export default function ProjectsPage() {
   const queryClient = useQueryClient();

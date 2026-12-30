@@ -12,14 +12,13 @@ import { DashboardErrorState } from '@/components/ui/dashboard/dashboardErrorSta
 import { DashboardEmptyState } from '@/components/ui/dashboard/dashboardEmptyState';
 import { FlagSearch } from '@/components/ui/flag/flagSearch';
 import { GlobalFlagList } from '@/components/ui/flag/globalFlagList';
-import { Pagination } from '@/components/ui/pagination';
+import { PAGE_SIZE, Pagination } from '@/components/ui/pagination';
 import type { ProjectResponse } from '@/types/project';
 import { Can } from '@/components/ui/auth/can';
 import Link from 'next/link';
 import { GlobalFlagItem } from '@/types/flag';
 
 const EMPTY_PROJECTS: ProjectResponse[] = [];
-const PAGE_SIZE = 10;
 
 export default function FlagsPage() {
   const { state } = useAuth();

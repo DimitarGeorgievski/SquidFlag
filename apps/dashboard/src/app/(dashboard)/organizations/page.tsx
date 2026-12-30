@@ -10,14 +10,13 @@ import { DashboardPageHeader } from '@/components/ui/dashboard/dashboardPageHead
 import { DashboardEmptyState } from '@/components/ui/dashboard/dashboardEmptyState';
 import { DashboardErrorState } from '@/components/ui/dashboard/dashboardErrorState';
 import { DashboardLoadingState } from '@/components/ui/dashboard/dashboardLoadingState';
-import { Pagination } from '@/components/ui/pagination';
+import { PAGE_SIZE, Pagination } from '@/components/ui/pagination';
 import { OrganizationList } from '@/components/ui/organization/organizationList';
 import { ArchivedOrganizationCard } from '@/components/ui/organization/archivedOrganizationCard';
 import { getArchivedOrganizations, restoreOrganization } from '@/lib/dashboardApi';
 
 type Tab = 'active' | 'archived';
 
-const PAGE_SIZE = 10;
 
 export default function OrganizationsPage() {
   const { state } = useAuth();

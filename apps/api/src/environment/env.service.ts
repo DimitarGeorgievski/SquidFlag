@@ -54,6 +54,95 @@ export class EnvService {
       },
     });
   }
+  async getDeploymentStatus(
+    organizationId: string,
+    projectId: string,
+    environmentId: string,
+  ) {
+    const environment = await this.prisma.environment.findFirst({
+      where: {
+        id: environmentId,
+        organizationId,
+        projectId,
+        archivedAt: null,
+      },
+      select: {
+        id: true,
+        draftRevision: true,
+        publishedRevision: true,
+      },
+    });
+
+    if (!environment) {
+      throw new NotFoundException('Environment not found');
+    }
+
+    const publishedSnapshot = await this.prisma.publishedSnapshot.findFirst({
+      where: {
+        environmentId,
+        status: 'ACTIVE',
+      },
+      orderBy: {
+        version: 'desc',
+      },
+      select: {
+        id: true,
+        version: true,
+        draftRevision: true,
+        activatedAt: true,
+      },
+    });
+
+    return {
+      draftRevision: environment.draftRevision,
+      publishedSnapshot,
+      hasChanges:
+        environment.publishedRevision === null ||
+        environment.publishedRevision !== environment.draftRevision,
+    };
+  }
+
+  async getDeploymentHistory(
+    organizationId: string,
+    projectId: string,
+    environmentId: string,
+  ) {
+    const environment = await this.prisma.environment.findFirst({
+      where: {
+        id: environmentId,
+        organizationId,
+        projectId,
+        archivedAt: null,
+      },
+      select: { id: true },
+    });
+
+    if (!environment) {
+      throw new NotFoundException('Environment not found');
+    }
+
+    return this.prisma.publishedSnapshot.findMany({
+      where: {
+        environmentId,
+        status: {
+          in: ['ACTIVE', 'SUPERSEDED'],
+        },
+      },
+      orderBy: {
+        version: 'desc',
+      },
+      select: {
+        id: true,
+        version: true,
+        status: true,
+        draftRevision: true,
+        sourceVersion: true,
+        comment: true,
+        createdAt: true,
+        activatedAt: true,
+      },
+    });
+  }
   async restoreEnvironment(
     organizationId: string,
     projectId: string,

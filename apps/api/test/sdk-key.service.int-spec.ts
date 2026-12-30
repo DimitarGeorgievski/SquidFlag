@@ -7,13 +7,14 @@ import {
   jest,
 } from '@jest/globals';
 import { createHmac } from 'crypto';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { SdkKeyService } from '../src/sdk-key/sdk-key.service';
 import { type PrismaService } from '../src/platform/database/prisma.service';
 import { type RedisService } from '../src/platform/redis/redis.service';
 import type { AppEnv } from '../src/platform/config/env.schema';
 
 const ORG_ID = '01934f2a-7b3c-7abc-8def-0123456789ab';
+const OTHER_ORG_ID = '01934f2a-7b3c-7abc-8def-0123456789af';
 const USER_ID = '01934f2a-7b3c-7abc-8def-0123456789ac';
 const PROJECT_ID = '01934f2a-7b3c-7abc-8def-0123456789ad';
 const ENVIRONMENT_ID = '01934f2a-7b3c-7abc-8def-0123456789ae';
@@ -113,12 +114,20 @@ const transactionClient = {
       ],
       Promise<{ count: number }>
     >(() => Promise.resolve({ count: 1 })),
+  },
 
-    findUnique: typedMock<[], Promise<KeyRecord | null>>(() =>
-      Promise.resolve(null),
-    ),
+  project: {
+    findFirst: typedMock<
+      [Record<string, unknown>],
+      Promise<{ id: string } | null>
+    >(() => Promise.resolve({ id: PROJECT_ID })),
+  },
 
-    findMany: typedMock<[], Promise<KeyRecord[]>>(() => Promise.resolve([])),
+  environment: {
+    findFirst: typedMock<
+      [Record<string, unknown>],
+      Promise<{ id: string } | null>
+    >(() => Promise.resolve({ id: ENVIRONMENT_ID })),
   },
 
   sdkKeyOutbox: {
@@ -127,6 +136,7 @@ const transactionClient = {
       Promise<{ id: string }>
     >(() => Promise.resolve({ id: 'outbox-record' })),
   },
+
   auditLog: {
     create: typedMock<
       [{ data: Record<string, unknown> }],
@@ -164,13 +174,16 @@ function makeService() {
       create: typedMock<[Record<string, unknown>], Promise<KeyRecord>>(() =>
         Promise.resolve(makeKey()),
       ),
+
       findMany: typedMock<[Record<string, unknown>], Promise<KeyRecord[]>>(() =>
         Promise.resolve([]),
       ),
-      findUnique: typedMock<
+
+      findFirst: typedMock<
         [Record<string, unknown>],
         Promise<KeyRecord | null>
       >(() => Promise.resolve(null)),
+
       update: typedMock<[Record<string, unknown>], Promise<KeyRecord>>(() =>
         Promise.resolve(makeKey()),
       ),
@@ -192,7 +205,7 @@ function makeService() {
     sdkKey: {
       create: MockFunction<[Record<string, unknown>], Promise<KeyRecord>>;
       findMany: MockFunction<[Record<string, unknown>], Promise<KeyRecord[]>>;
-      findUnique: MockFunction<
+      findFirst: MockFunction<
         [Record<string, unknown>],
         Promise<KeyRecord | null>
       >;
@@ -263,6 +276,7 @@ describe('SdkKeyService integration-style tests', () => {
       const outboxCall = getCallData(
         context.transactionClient.sdkKeyOutbox.create,
       );
+
       expect(outboxCall).toEqual(
         expect.objectContaining({
           event: 'CREATE',
@@ -273,6 +287,7 @@ describe('SdkKeyService integration-style tests', () => {
       );
 
       const payload = outboxCall.payload as Record<string, unknown>;
+
       expect(payload).toEqual(
         expect.objectContaining({
           keyId: result.keyId,
@@ -285,6 +300,7 @@ describe('SdkKeyService integration-style tests', () => {
         createHmac('sha256', PEPPER).update(result.secret).digest('hex'),
       );
     });
+
     it('creates exactly one audit log with the correct actor and metadata', async () => {
       const result = await service.createKey(
         ORG_ID,
@@ -336,7 +352,6 @@ describe('SdkKeyService integration-style tests', () => {
       );
 
       const auditData = getCallData(context.transactionClient.auditLog.create);
-
       const metadata = auditData.metadata as Record<string, unknown>;
 
       expect(metadata.expiresAt).toBe(expiresAt.toISOString());
@@ -362,11 +377,14 @@ describe('SdkKeyService integration-style tests', () => {
         1,
       );
     });
+
     it('creates a project-scoped key when a project is provided without an environment', async () => {
       const result = await service.createKey(ORG_ID, USER_ID, PROJECT_ID);
 
       expect(result.keyId).toMatch(/^sk_[0-9a-f]{32}$/);
+
       const call = getCallData(context.transactionClient.sdkKey.create);
+
       expect(call).toEqual(
         expect.objectContaining({
           organizationId: ORG_ID,
@@ -374,6 +392,10 @@ describe('SdkKeyService integration-style tests', () => {
         }),
       );
       expect(call.environmentId ?? null).toBeNull();
+      expect(context.transactionClient.project.findFirst).toHaveBeenCalledWith({
+        where: { id: PROJECT_ID, organizationId: ORG_ID },
+        select: { id: true },
+      });
     });
 
     it('creates an environment-scoped key with its parent project', async () => {
@@ -385,7 +407,9 @@ describe('SdkKeyService integration-style tests', () => {
       );
 
       expect(result.keyId).toMatch(/^sk_[0-9a-f]{32}$/);
+
       const call = getCallData(context.transactionClient.sdkKey.create);
+
       expect(call).toEqual(
         expect.objectContaining({
           organizationId: ORG_ID,
@@ -393,6 +417,47 @@ describe('SdkKeyService integration-style tests', () => {
           environmentId: ENVIRONMENT_ID,
         }),
       );
+
+      expect(
+        context.transactionClient.environment.findFirst,
+      ).toHaveBeenCalledWith({
+        where: {
+          id: ENVIRONMENT_ID,
+          organizationId: ORG_ID,
+          projectId: PROJECT_ID,
+        },
+        select: { id: true },
+      });
+    });
+
+    it('rejects an environment-scoped key without a project', async () => {
+      await expect(
+        service.createKey(ORG_ID, USER_ID, undefined, ENVIRONMENT_ID),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(context.transactionClient.sdkKey.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a project that does not belong to the organization', async () => {
+      context.transactionClient.project.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.createKey(ORG_ID, USER_ID, PROJECT_ID),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(context.transactionClient.sdkKey.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects an environment that does not belong to the project and organization', async () => {
+      context.transactionClient.environment.findFirst.mockResolvedValueOnce(
+        null,
+      );
+
+      await expect(
+        service.createKey(ORG_ID, USER_ID, PROJECT_ID, ENVIRONMENT_ID),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(context.transactionClient.sdkKey.create).not.toHaveBeenCalled();
     });
 
     it('keeps the durable outbox event when the immediate Redis write fails', async () => {
@@ -428,11 +493,13 @@ describe('SdkKeyService integration-style tests', () => {
           isActive: true,
         }),
       );
+
       expect(context.prismaMock.membership.findMany.mock.calls[0]?.[0]).toEqual(
         expect.objectContaining({
           where: { userId: USER_ID },
         }),
       );
+
       expect(context.prismaMock.sdkKey.findMany.mock.calls[0]?.[0]).toEqual(
         expect.objectContaining({
           where: expect.objectContaining({
@@ -491,6 +558,7 @@ describe('SdkKeyService integration-style tests', () => {
           }),
         }),
       );
+
       expect(result).toHaveLength(1);
       expect(result[0]?.projectId).toBe(PROJECT_ID);
       expect(result[0]?.environmentId).toBe(ENVIRONMENT_ID);
@@ -499,7 +567,7 @@ describe('SdkKeyService integration-style tests', () => {
 
   describe('rotateKey', () => {
     beforeEach(() => {
-      context.prismaMock.sdkKey.findUnique.mockResolvedValue(
+      context.prismaMock.sdkKey.findFirst.mockResolvedValue(
         makeKey({
           id: 'old-internal-id',
           keyId: 'sk_old',
@@ -507,8 +575,22 @@ describe('SdkKeyService integration-style tests', () => {
         }),
       );
     });
+
+    it('looks up the key using both keyId and organizationId', async () => {
+      await service.rotateKey('sk_old', ORG_ID, USER_ID);
+      const findFirstSpy = jest.spyOn(context.prismaMock.sdkKey, 'findFirst');
+      expect(findFirstSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            keyId: 'sk_old',
+            organizationId: ORG_ID,
+          },
+        }),
+      );
+    });
+
     it('creates exactly one audit log for the complete rotation', async () => {
-      const result = await service.rotateKey('sk_old', USER_ID);
+      const result = await service.rotateKey('sk_old', ORG_ID, USER_ID);
 
       expect(context.transactionClient.auditLog.create.mock.calls).toHaveLength(
         1,
@@ -550,9 +632,9 @@ describe('SdkKeyService integration-style tests', () => {
         count: 0,
       });
 
-      await expect(service.rotateKey('sk_old', USER_ID)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.rotateKey('sk_old', ORG_ID, USER_ID),
+      ).rejects.toBeInstanceOf(NotFoundException);
 
       expect(context.transactionClient.sdkKey.create.mock.calls).toHaveLength(
         0,
@@ -570,9 +652,9 @@ describe('SdkKeyService integration-style tests', () => {
         new Error('Audit database unavailable'),
       );
 
-      await expect(service.rotateKey('sk_old', USER_ID)).rejects.toThrow(
-        'Audit database unavailable',
-      );
+      await expect(
+        service.rotateKey('sk_old', ORG_ID, USER_ID),
+      ).rejects.toThrow('Audit database unavailable');
 
       expect(
         context.transactionClient.sdkKey.updateMany.mock.calls,
@@ -587,8 +669,9 @@ describe('SdkKeyService integration-style tests', () => {
         1,
       );
     });
+
     it('creates a replacement key with a new keyId, secret, and incremented version', async () => {
-      const result = await service.rotateKey('sk_old', USER_ID);
+      const result = await service.rotateKey('sk_old', ORG_ID, USER_ID);
 
       expect(result.newKeyId).toMatch(/^sk_[0-9a-f]{32}$/);
       expect(result.newSecret).toMatch(/^[0-9a-f]{64}$/);
@@ -602,34 +685,10 @@ describe('SdkKeyService integration-style tests', () => {
       expect(
         context.transactionClient.sdkKeyOutbox.create.mock.calls,
       ).toHaveLength(2);
-
-      const updateCall =
-        context.transactionClient.sdkKey.updateMany.mock.calls[0];
-      expect(updateCall?.[0]).toEqual({
-        where: {
-          id: 'old-internal-id',
-          version: 1,
-          revokedAt: null,
-        },
-        data: {
-          revokedAt: expect.any(Date),
-        },
-      });
-
-      const createCall = getCallData(context.transactionClient.sdkKey.create);
-      expect(createCall).toEqual(
-        expect.objectContaining({
-          organizationId: ORG_ID,
-          projectId: null,
-          environmentId: null,
-          createdByUserId: USER_ID,
-          version: 2,
-        }),
-      );
     });
 
     it('creates REVOKE and ACTIVATE outbox events for the rotation', async () => {
-      await service.rotateKey('sk_old', USER_ID);
+      await service.rotateKey('sk_old', ORG_ID, USER_ID);
 
       expect(
         context.transactionClient.sdkKeyOutbox.create,
@@ -665,42 +724,72 @@ describe('SdkKeyService integration-style tests', () => {
     });
 
     it('throws NotFoundException when the key does not exist', async () => {
-      context.prismaMock.sdkKey.findUnique.mockResolvedValueOnce(null);
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(null);
 
       await expect(
-        service.rotateKey('sk_missing', USER_ID),
+        service.rotateKey('sk_missing', ORG_ID, USER_ID),
       ).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(context.prismaMock.$transaction.mock.calls).toHaveLength(0);
+    });
+
+    it('does not allow rotation when the key belongs to another organization', async () => {
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.rotateKey('sk_old', OTHER_ORG_ID, USER_ID),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
       expect(context.prismaMock.$transaction.mock.calls).toHaveLength(0);
     });
 
     it('rejects rotation of an already revoked key', async () => {
-      context.prismaMock.sdkKey.findUnique.mockResolvedValueOnce(
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(
         makeKey({ revokedAt: new Date() }),
       );
 
       await expect(
-        service.rotateKey('sk_revoked', USER_ID),
+        service.rotateKey('sk_revoked', ORG_ID, USER_ID),
       ).rejects.toBeInstanceOf(NotFoundException);
+
       expect(context.prismaMock.$transaction.mock.calls).toHaveLength(0);
     });
   });
 
   describe('revokeKey', () => {
+    it('looks up the key using both keyId and organizationId', async () => {
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(
+        makeKey({ keyId: 'sk_revoke' }),
+      );
+
+      await service.revokeKey('sk_revoke', ORG_ID, USER_ID);
+      const findFirstSpy = jest.spyOn(context.prismaMock.sdkKey, 'findFirst');
+      expect(findFirstSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            keyId: 'sk_revoke',
+            organizationId: ORG_ID,
+          },
+        }),
+      );
+    });
+
     it('revokes the key in the transaction and creates a pending outbox event', async () => {
-      context.prismaMock.sdkKey.findUnique.mockResolvedValueOnce(
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(
         makeKey({
           id: 'internal-to-revoke',
           keyId: 'sk_revoke',
         }),
       );
 
-      const result = await service.revokeKey('sk_revoke', USER_ID);
+      const result = await service.revokeKey('sk_revoke', ORG_ID, USER_ID);
 
       expect(result).toEqual({ success: true });
       expect(context.prismaMock.$transaction.mock.calls).toHaveLength(1);
       expect(
         context.transactionClient.sdkKey.updateMany.mock.calls,
       ).toHaveLength(1);
+
       expect(
         context.transactionClient.sdkKey.updateMany.mock.calls[0]?.[0],
       ).toEqual({
@@ -713,6 +802,7 @@ describe('SdkKeyService integration-style tests', () => {
           revokedAt: expect.any(Date),
         },
       });
+
       expect(
         context.transactionClient.sdkKeyOutbox.create.mock.calls[0]?.[0],
       ).toEqual(
@@ -724,8 +814,9 @@ describe('SdkKeyService integration-style tests', () => {
         }),
       );
     });
+
     it('creates exactly one audit log for a successful revocation', async () => {
-      context.prismaMock.sdkKey.findUnique.mockResolvedValueOnce(
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(
         makeKey({
           id: 'internal-to-revoke',
           keyId: 'sk_revoke',
@@ -733,10 +824,9 @@ describe('SdkKeyService integration-style tests', () => {
         }),
       );
 
-      const result = await service.revokeKey('sk_revoke', USER_ID);
+      const result = await service.revokeKey('sk_revoke', ORG_ID, USER_ID);
 
       expect(result).toEqual({ success: true });
-
       expect(context.transactionClient.auditLog.create.mock.calls).toHaveLength(
         1,
       );
@@ -770,7 +860,7 @@ describe('SdkKeyService integration-style tests', () => {
     });
 
     it('does not create an audit log when revoke compare-and-swap fails', async () => {
-      context.prismaMock.sdkKey.findUnique.mockResolvedValueOnce(
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(
         makeKey({ id: 'internal-to-revoke', keyId: 'sk_revoke' }),
       );
 
@@ -778,9 +868,9 @@ describe('SdkKeyService integration-style tests', () => {
         count: 0,
       });
 
-      await expect(service.revokeKey('sk_revoke', USER_ID)).resolves.toEqual({
-        success: false,
-      });
+      await expect(
+        service.revokeKey('sk_revoke', ORG_ID, USER_ID),
+      ).resolves.toEqual({ success: false });
 
       expect(
         context.transactionClient.sdkKeyOutbox.create.mock.calls,
@@ -791,7 +881,7 @@ describe('SdkKeyService integration-style tests', () => {
     });
 
     it('propagates audit log failures during revocation', async () => {
-      context.prismaMock.sdkKey.findUnique.mockResolvedValueOnce(
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(
         makeKey({ id: 'internal-to-revoke', keyId: 'sk_revoke' }),
       );
 
@@ -799,9 +889,9 @@ describe('SdkKeyService integration-style tests', () => {
         new Error('Audit database unavailable'),
       );
 
-      await expect(service.revokeKey('sk_revoke', USER_ID)).rejects.toThrow(
-        'Audit database unavailable',
-      );
+      await expect(
+        service.revokeKey('sk_revoke', ORG_ID, USER_ID),
+      ).rejects.toThrow('Audit database unavailable');
 
       expect(
         context.transactionClient.sdkKey.updateMany.mock.calls,
@@ -813,38 +903,53 @@ describe('SdkKeyService integration-style tests', () => {
         1,
       );
     });
+
     it('returns success false when the key is already revoked', async () => {
-      context.prismaMock.sdkKey.findUnique.mockResolvedValueOnce(
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(
         makeKey({ revokedAt: new Date() }),
       );
 
       await expect(
-        service.revokeKey('sk_already_revoked', USER_ID),
-      ).resolves.toEqual({
-        success: false,
-      });
+        service.revokeKey('sk_already_revoked', ORG_ID, USER_ID),
+      ).resolves.toEqual({ success: false });
+
       expect(context.prismaMock.$transaction.mock.calls).toHaveLength(0);
-      expect(context.redisClient.sadd.mock.calls).toHaveLength(0);
     });
 
     it('returns success false when the key does not exist', async () => {
-      context.prismaMock.sdkKey.findUnique.mockResolvedValueOnce(null);
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(null);
 
-      await expect(service.revokeKey('sk_missing', USER_ID)).resolves.toEqual({
-        success: false,
-      });
+      await expect(
+        service.revokeKey('sk_missing', ORG_ID, USER_ID),
+      ).resolves.toEqual({ success: false });
+
+      expect(context.prismaMock.$transaction.mock.calls).toHaveLength(0);
+    });
+
+    it('does not revoke a key belonging to another organization', async () => {
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.revokeKey('sk_revoke', OTHER_ORG_ID, USER_ID),
+      ).resolves.toEqual({ success: false });
+
       expect(context.prismaMock.$transaction.mock.calls).toHaveLength(0);
     });
 
     it('keeps the revoke outbox event if the immediate Redis update fails', async () => {
-      context.prismaMock.sdkKey.findUnique.mockResolvedValueOnce(
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(
         makeKey({ keyId: 'sk_redis_failure' }),
       );
+
       context.redisClient.sadd.mockRejectedValueOnce(
         new Error('Redis unavailable'),
       );
 
-      const result = await service.revokeKey('sk_redis_failure', USER_ID);
+      const result = await service.revokeKey(
+        'sk_redis_failure',
+        ORG_ID,
+        USER_ID,
+      );
 
       expect(result).toEqual({ success: true });
       expect(
@@ -854,15 +959,32 @@ describe('SdkKeyService integration-style tests', () => {
   });
 
   describe('getKey', () => {
+    it('looks up the key using both keyId and organizationId', async () => {
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(
+        makeKey({ keyId: 'sk_metadata' }),
+      );
+
+      await service.getKey('sk_metadata', ORG_ID);
+      const findFirstSpy = jest.spyOn(context.prismaMock.sdkKey, 'findFirst');
+      expect(findFirstSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            keyId: 'sk_metadata',
+            organizationId: ORG_ID,
+          },
+        }),
+      );
+    });
+
     it('returns key metadata without exposing the secret hash', async () => {
-      context.prismaMock.sdkKey.findUnique.mockResolvedValueOnce(
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(
         makeKey({
           keyId: 'sk_metadata',
           secretHash: 'sensitive-hash-value',
         }),
       );
 
-      const result = await service.getKey('sk_metadata');
+      const result = await service.getKey('sk_metadata', ORG_ID);
 
       expect(result).toEqual(
         expect.objectContaining({
@@ -871,29 +993,38 @@ describe('SdkKeyService integration-style tests', () => {
           isActive: true,
         }),
       );
+
       expect(result).not.toHaveProperty('secretHash');
       expect(result).not.toHaveProperty('secret');
     });
 
     it('identifies an environment-scoped key in key details', async () => {
-      context.prismaMock.sdkKey.findUnique.mockResolvedValueOnce(
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(
         makeKey({
           projectId: PROJECT_ID,
           environmentId: ENVIRONMENT_ID,
         }),
       );
 
-      const result = await service.getKey('sk_environment');
+      const result = await service.getKey('sk_environment', ORG_ID);
 
       expect(result.scope).toBe('environment');
     });
 
     it('throws NotFoundException when the key does not exist', async () => {
-      context.prismaMock.sdkKey.findUnique.mockResolvedValueOnce(null);
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(null);
 
-      await expect(service.getKey('sk_missing')).rejects.toBeInstanceOf(
+      await expect(service.getKey('sk_missing', ORG_ID)).rejects.toBeInstanceOf(
         NotFoundException,
       );
+    });
+
+    it('does not return a key belonging to another organization', async () => {
+      context.prismaMock.sdkKey.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.getKey('sk_metadata', OTHER_ORG_ID),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

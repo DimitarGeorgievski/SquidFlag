@@ -10,6 +10,7 @@ import {
   Building2,
   Flag,
   FolderKanban,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   PanelLeftClose,
@@ -47,14 +48,19 @@ const NAV_ITEMS = [
     icon: Building2,
   },
   {
-    label: 'Activity',
-    href: '/activity',
-    icon: Activity,
-  },
-  {
     label: 'Environments',
     href: '/environments',
     icon: Settings,
+  },
+  {
+    label: 'SDK Keys',
+    href: '/sdkKeys',
+    icon: KeyRound,
+  },
+  {
+    label: 'Activity',
+    href: '/activity',
+    icon: Activity,
   },
 ];
 

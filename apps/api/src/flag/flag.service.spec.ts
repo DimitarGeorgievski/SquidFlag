@@ -73,6 +73,7 @@ function makeEnvironment(id: string, key: string, name: string): Environment {
     draftRevision: 0,
     createdAt: now,
     updatedAt: now,
+    publishedRevision: null,
     archivedAt: null,
   };
 }

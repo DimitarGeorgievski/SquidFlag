@@ -38,12 +38,7 @@ export type GlobalFlagItem = {
 export type FlagDetailResponse = {
   flag: FeatureFlagResponse;
   config: FlagEnvironmentConfigResponse | null;
-  rules: {
-    id: string;
-    priority: number;
-    conditions: unknown;
-    value: boolean;
-  }[];
+  rules: FlagRuleResponse[];
 };
 
 export type UpdateFlagPayload = {
@@ -51,4 +46,59 @@ export type UpdateFlagPayload = {
   description?: string | null;
   enabled?: boolean;
   defaultValue?: boolean;
+};
+import type { Condition } from '@squidflag/contracts';
+
+export type FlagRuleResponse = {
+  id: string;
+  priority: number;
+  conditions: Condition[];
+  value: boolean;
+};
+
+export type CreateRulePayload = {
+  priority: number;
+  conditions: Condition[];
+  value: boolean;
+};
+
+export type UpdateRulePayload = Partial<CreateRulePayload>;
+
+export type DeploymentSnapshot = {
+  id: string;
+  version: number;
+  draftRevision: number;
+  activatedAt: string | null;
+};
+
+export type DeploymentStatusResponse = {
+  draftRevision: number;
+  publishedSnapshot: DeploymentSnapshot | null;
+  hasChanges: boolean;
+};
+
+export type DeploymentHistoryItem = {
+  id: string;
+  version: number;
+  status: 'ACTIVE' | 'SUPERSEDED';
+  draftRevision: number;
+  sourceVersion: number | null;
+  comment: string | null;
+  createdAt: string;
+  activatedAt: string | null;
+};
+
+export type DeploymentPublishResponse = {
+  success: boolean;
+  publishedSnapshot: {
+    id: string;
+    version: number;
+    status: 'ACTIVE' | 'FAILED';
+    storageKey: string;
+  };
+  draftRevision: number;
+};
+
+export type DeploymentActionResponse = {
+  success: boolean;
 };

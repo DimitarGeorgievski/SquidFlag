@@ -47,6 +47,11 @@ export class SdkKeyController {
           type: 'string',
           description: 'Optional environment scope for the SDK key',
         },
+        expiresAt: {
+          type: 'string',
+          format: 'date-time',
+          description: 'Optional expiration date for the SDK key',
+        },
       },
     },
   })
@@ -64,6 +69,7 @@ export class SdkKeyController {
       user.sub,
       body.projectId,
       body.environmentId,
+      body.expiresAt,
     );
   }
 
@@ -81,6 +87,11 @@ export class SdkKeyController {
           type: 'string',
           description: 'Optional environment scope for the SDK key',
         },
+        expiresAt: {
+          type: 'string',
+          format: 'date-time',
+          description: 'Optional expiration date for the SDK key',
+        },
       },
     },
   })
@@ -94,7 +105,13 @@ export class SdkKeyController {
     @Body() body: CreateSdkKeyDto,
     @CurrentUser() user: { sub: string },
   ) {
-    return this.service.createKey(orgId, user.sub, projId, body.environmentId);
+    return this.service.createKey(
+      orgId,
+      user.sub,
+      projId,
+      body.environmentId,
+      body.expiresAt,
+    );
   }
 
   @Post('organizations/:orgId/projects/:projId/environments/:envId/sdk-keys')
@@ -123,8 +140,8 @@ export class SdkKeyController {
   @ApiOperation({ summary: 'List SDK keys' })
   @ApiQuery({
     name: 'orgId',
-    description: 'Filter by organization ID',
-    required: false,
+    description: 'Organization ID',
+    required: true,
   })
   @ApiQuery({
     name: 'projId',
@@ -141,59 +158,61 @@ export class SdkKeyController {
     description: 'Insufficient organization permissions',
   })
   async list(
-    @CurrentUser() _user: { sub: string },
-    @Query('orgId') orgId?: string,
+    @CurrentUser() user: { sub: string },
+    @Query('orgId') orgId: string,
     @Query('projId') projId?: string,
     @Query('envId') envId?: string,
   ) {
-    return this.service.listKeys(_user.sub, orgId, projId, envId);
+    return this.service.listKeys(user.sub, orgId, projId, envId);
   }
 
-  @Get(':keyId')
+  @Get('organizations/:orgId/sdk-keys/:keyId')
   @RequireOrgPermission('sdk:view')
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Get SDK key' })
+  @ApiParam({ name: 'orgId', description: 'Organization ID' })
   @ApiParam({ name: 'keyId', description: 'SDK key ID' })
   @ApiOkResponse({ description: 'SDK key details retrieved successfully' })
   @ApiForbiddenResponse({
     description: 'Insufficient organization permissions',
   })
-  async get(
-    @Param('keyId') keyId: string,
-    @CurrentUser() _user: { sub: string },
-  ) {
-    return this.service.getKey(keyId);
+  async get(@Param('orgId') orgId: string, @Param('keyId') keyId: string) {
+    return this.service.getKey(keyId, orgId);
   }
 
-  @Post(':keyId/rotate')
+  @Post('organizations/:orgId/sdk-keys/:keyId/rotate')
   @RequireOrgPermission('sdk:rotate')
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Rotate SDK key' })
+  @ApiParam({ name: 'orgId', description: 'Organization ID' })
   @ApiParam({ name: 'keyId', description: 'SDK key ID' })
   @ApiCreatedResponse({ description: 'SDK key rotated successfully' })
   @ApiForbiddenResponse({
     description: 'Insufficient organization permissions',
   })
   async rotate(
+    @Param('orgId') orgId: string,
     @Param('keyId') keyId: string,
     @CurrentUser() user: { sub: string },
   ) {
-    return this.service.rotateKey(keyId, user.sub);
+    return this.service.rotateKey(keyId, orgId, user.sub);
   }
 
-  @Post(':keyId/revoke')
+  @Post('organizations/:orgId/sdk-keys/:keyId/revoke')
   @RequireOrgPermission('sdk:revoke')
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Revoke SDK key' })
+  @ApiParam({ name: 'orgId', description: 'Organization ID' })
   @ApiParam({ name: 'keyId', description: 'SDK key ID' })
   @ApiCreatedResponse({ description: 'SDK key revoked successfully' })
   @ApiForbiddenResponse({
     description: 'Insufficient organization permissions',
   })
   async revoke(
+    @Param('orgId') orgId: string,
     @Param('keyId') keyId: string,
     @CurrentUser() user: { sub: string },
   ) {
-    return this.service.revokeKey(keyId, user.sub);
+    return this.service.revokeKey(keyId, orgId, user.sub);
   }
 }
