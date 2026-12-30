@@ -17,6 +17,7 @@ import {
   UpdateRulePayload,
 } from '@/types/flag';
 import { CreateSdkKeyResponse, RotateSdkKeyResponse, SdkKeyResponse } from '@/types/sdk';
+import { AuditLogResponse } from '@/types/auditLog';
 
 export type OrganizationCreationResponse = {
   organization: {
@@ -522,6 +523,21 @@ export async function getFlagComparison(
         orgId: organizationId,
         projId: projectId,
       },
+    },
+  );
+
+  return response.data;
+}
+
+export async function getAuditLogs(
+  organizationId: string,
+  page: number,
+  limit: number,
+): Promise<AuditLogResponse> {
+  const response = await axiosClient.get<AuditLogResponse>(
+    `${getApiBase()}/organizations/${organizationId}/audit-logs`,
+    {
+      params: { page, limit },
     },
   );
 

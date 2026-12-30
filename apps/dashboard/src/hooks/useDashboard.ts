@@ -11,6 +11,7 @@ import {
   discardDeployment,
   revertDeployment,
   publishDeployment,
+  getAuditLogs,
 } from '@/lib/dashboardApi';
 import { DeploymentHistoryItem, DeploymentStatusResponse } from '@/types/flag';
 
@@ -35,6 +36,8 @@ export const dashboardKeys = {
 
   deploymentHistory: (organizationId: string, projectId: string, environmentId: string) =>
     [...dashboardKeys.all, 'deployment-history', organizationId, projectId, environmentId] as const,
+  auditLogs: (organizationId: string, page: number, limit: number) =>
+    [...dashboardKeys.all, 'audit-logs', organizationId, page, limit] as const,
 };
 
 export function useProjects(organizationIds: string[]) {
@@ -193,5 +196,13 @@ export function useRevertDeployment() {
     onSuccess: async (_data, params) => {
       await invalidateDeploymentQueries(queryClient, params);
     },
+  });
+}
+
+export function useAuditLogs(organizationId: string, page: number, limit: number) {
+  return useQuery({
+    queryKey: dashboardKeys.auditLogs(organizationId, page, limit),
+    queryFn: () => getAuditLogs(organizationId, page, limit),
+    enabled: Boolean(organizationId),
   });
 }

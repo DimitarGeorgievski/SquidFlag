@@ -66,6 +66,7 @@ export const PERMISSION_MATRIX = {
     role === MembershipRole.OWNER || role === MembershipRole.ADMIN,
   'sdk:revoke': (role: MembershipRole) =>
     role === MembershipRole.OWNER || role === MembershipRole.ADMIN,
+  'audit:view': () => true,
 
   publish: (role: MembershipRole) => role === MembershipRole.OWNER || role === MembershipRole.ADMIN,
 } as const;

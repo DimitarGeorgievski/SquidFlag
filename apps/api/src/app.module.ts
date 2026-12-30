@@ -22,6 +22,7 @@ import { PlatformOperatorGuard } from './auth/guards/platform-operator.guard';
 import { SdkKeyModule } from './sdk-key/sdk-key.module';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { EvaluatorModule } from './evaluator/evaluator.module';
+import { AuditLogModule } from './audit-log/audit-log.module';
 
 @Module({})
 export class AppModule {
@@ -38,6 +39,7 @@ export class AppModule {
           : [
               PrismaModule.register(config),
               OrgModule,
+              AuditLogModule,
               EnvModule,
               EvaluatorModule.register(config),
               AuthModule.register(config),
