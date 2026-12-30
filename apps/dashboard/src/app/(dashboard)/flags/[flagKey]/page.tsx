@@ -25,7 +25,6 @@ type EditFlagFormProps = {
   projectId: string;
   environmentId: string;
   flagKey: string;
-  hasConfig: boolean;
   initialValues: {
     name: string;
     description: string;
@@ -38,7 +37,6 @@ function EditFlagForm({
   organizationId,
   projectId,
   environmentId,
-  hasConfig,
   flagKey,
   initialValues,
 }: EditFlagFormProps) {
@@ -50,12 +48,8 @@ function EditFlagForm({
       updateFlag(organizationId, projectId, environmentId, flagKey, {
         name: values.name,
         description: values.description.trim() || null,
-        ...(hasConfig
-          ? {
-              enabled: values.enabled,
-              defaultValue: values.defaultValue,
-            }
-          : {}),
+        enabled: values.enabled,
+        defaultValue: values.defaultValue,
       }),
 
     onSuccess: async () => {
@@ -195,7 +189,7 @@ function EditFlagForm({
             </div>
           )}
         </form.Field>
-        {hasConfig && (
+        {
           <div className="space-y-4 rounded-lg bg-muted/40 p-4">
             <form.Field name="enabled">
               {(field) => (
@@ -237,7 +231,7 @@ function EditFlagForm({
               )}
             </form.Field>
           </div>
-        )}
+        }
         {apiError && (
           <div className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2">
             <p className="text-sm text-destructive">{apiError}</p>
@@ -508,7 +502,6 @@ export default function FlagDetailsPage() {
           projectId={projectId}
           environmentId={selectedEnvironment.id}
           flagKey={flagKey}
-          hasConfig={config !== null}
           initialValues={{
             name: flag.name,
             description: flag.description ?? '',

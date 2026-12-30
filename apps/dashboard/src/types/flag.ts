@@ -102,3 +102,48 @@ export type DeploymentPublishResponse = {
 export type DeploymentActionResponse = {
   success: boolean;
 };
+
+export type EnvironmentComparisonBase = {
+  environmentId: string;
+  environmentKey: string;
+  environmentName: string;
+};
+
+export type ConfiguredEnvironmentComparison = EnvironmentComparisonBase & {
+  configured: true;
+  enabled: boolean;
+  defaultValue: boolean;
+};
+
+export type UnconfiguredEnvironmentComparison = EnvironmentComparisonBase & {
+  configured: false;
+};
+
+export type EnvironmentConfigurationComparison =
+  ConfiguredEnvironmentComparison | UnconfiguredEnvironmentComparison;
+
+export type ConfigurationDifference = {
+  values: Record<string, boolean>;
+  note: string;
+};
+
+export type FlagConfigurationDifferences = {
+  enabled?: ConfigurationDifference;
+  defaultValue?: ConfigurationDifference;
+};
+
+export type FlagConfigurationComparison = {
+  flagKey: string;
+  flagName: string;
+  environments: EnvironmentConfigurationComparison[];
+  comparisonStatus: ConfigurationComparisonStatus;
+  differences?: FlagConfigurationDifferences;
+};
+
+export type ConfigurationComparisonResponse = {
+  projectId: string;
+  comparisonMode: 'across-environments';
+  results: FlagConfigurationComparison[];
+};
+export type ConfigurationComparisonStatus =
+  'match' | 'different' | 'single-configuration' | 'not-configured';

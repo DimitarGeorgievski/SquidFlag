@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Layers } from 'lucide-react';
+import { Layers, Plus } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProjects, dashboardKeys } from '@/hooks/useDashboard';
 import { getEnvironments, getArchivedEnvironments, restoreEnvironment } from '@/lib/dashboardApi';
@@ -16,13 +16,15 @@ import { EnvironmentList } from '@/components/ui/environment/environmentList';
 import { ArchivedEnvironmentCard } from '@/components/ui/environment/archivedEnvironmentCard';
 
 import { ProjectResponse } from '@/types/project';
+import { useRouter } from 'next/navigation';
+import { Can } from '@/components/ui/auth/can';
 
 type EnvironmentTab = 'active' | 'archived';
-
 
 export default function EnvironmentsPage() {
   const queryClient = useQueryClient();
   const { state } = useAuth();
+  const router = useRouter();
   const [tab, setTab] = useState<EnvironmentTab>('active');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -157,6 +159,18 @@ export default function EnvironmentsPage() {
       <DashboardPageHeader
         title="Environments"
         description="Manage environments across all your projects."
+        actions={
+          <Can permission="environment:create">
+            <button
+              type="button"
+              onClick={() => router.push('/environments/create')}
+              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              <Plus size={16} />
+              Create environment
+            </button>
+          </Can>
+        }
       />
 
       <div className="relative flex items-center gap-1 border-b border-border">

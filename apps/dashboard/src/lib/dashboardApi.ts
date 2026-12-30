@@ -2,6 +2,7 @@ import { ArchivedProject, ProjectResponse } from '@/types/project';
 import { axiosClient } from './axiosClient';
 import { ArchivedEnvironment, EnvironmentResponse } from '@/types/environment';
 import {
+  ConfigurationComparisonResponse,
   CreateRulePayload,
   DashboardFlagsResponse,
   DeploymentActionResponse,
@@ -505,6 +506,23 @@ export async function revokeSdkKey(
 ): Promise<{ success: boolean }> {
   const response = await axiosClient.post<{ success: boolean }>(
     `${getApiBase()}/sdk-keys/organizations/${organizationId}/sdk-keys/${encodeURIComponent(keyId)}/revoke`,
+  );
+
+  return response.data;
+}
+
+export async function getFlagComparison(
+  organizationId: string,
+  projectId: string,
+): Promise<ConfigurationComparisonResponse> {
+  const response = await axiosClient.get<ConfigurationComparisonResponse>(
+    `${getApiBase()}/flags/comparison`,
+    {
+      params: {
+        orgId: organizationId,
+        projId: projectId,
+      },
+    },
   );
 
   return response.data;

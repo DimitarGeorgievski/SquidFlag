@@ -10,6 +10,7 @@ import {
   Building2,
   Flag,
   FolderKanban,
+  GitCompareArrows,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -41,6 +42,11 @@ const NAV_ITEMS = [
     label: 'Feature flags',
     href: '/flags',
     icon: Flag,
+  },
+  {
+    label: 'Flag comparison',
+    href: '/flagComparison',
+    icon: GitCompareArrows,
   },
   {
     label: 'Organizations',

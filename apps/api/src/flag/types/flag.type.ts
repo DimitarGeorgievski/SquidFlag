@@ -27,10 +27,17 @@ export interface FlagConfigurationDifferences {
   defaultValue?: ConfigurationDifference;
 }
 
+export type ConfigurationComparisonStatus =
+  | 'match'
+  | 'different'
+  | 'single-configuration'
+  | 'not-configured';
+
 export interface FlagConfigurationComparison {
   flagKey: string;
   flagName: string;
   environments: EnvironmentConfigurationComparison[];
+  comparisonStatus: ConfigurationComparisonStatus;
   differences?: FlagConfigurationDifferences;
 }
 

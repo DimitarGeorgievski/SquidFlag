@@ -504,7 +504,6 @@ export class FlagService {
 
       const defaultValueDiffers =
         new Set(Object.values(defaultValueValues)).size > 1;
-
       const differences: FlagConfigurationDifferences = {};
 
       if (enabledDiffers) {
@@ -521,10 +520,20 @@ export class FlagService {
         };
       }
 
+      const comparisonStatus =
+        configuredEnvironments.length === 0
+          ? 'not-configured'
+          : configuredEnvironments.length === 1
+            ? 'single-configuration'
+            : enabledDiffers || defaultValueDiffers
+              ? 'different'
+              : 'match';
+
       return {
         flagKey: flag.key,
         flagName: flag.name,
         environments: configurations,
+        comparisonStatus,
         ...(Object.keys(differences).length > 0 ? { differences } : {}),
       };
     });
@@ -1109,10 +1118,6 @@ export class FlagService {
       if (!hasFlagChanges && !hasEnvironmentChanges) {
         throw new BadRequestException('At least one field must be provided');
       }
-      if (!config && hasEnvironmentChanges) {
-        throw new NotFoundException('Flag configuration not found');
-      }
-
       const flagData =
         validatedDto.name !== undefined
           ? { name: validatedDto.name }
@@ -1166,7 +1171,23 @@ export class FlagService {
                 },
               },
             })
-        : null;
+        : hasEnvironmentChanges
+          ? await tx.flagEnvironmentConfig.create({
+              data: {
+                organizationId: resolvedOrgId,
+                projectId: projId,
+                environmentId: env.id,
+                flagId: flag.id,
+                enabled: validatedDto.enabled ?? false,
+                defaultValue: validatedDto.defaultValue ?? false,
+              },
+              include: {
+                flagRules: {
+                  orderBy: { priority: 'asc' },
+                },
+              },
+            })
+          : null;
       const updatedEnv = hasEnvironmentChanges
         ? await tx.environment.update({
             where: { id: env.id },
