@@ -10,7 +10,7 @@ import axios from 'axios';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { useProjects, useEnvironments, useFlagDetail } from '@/hooks/useDashboard';
-import { updateFlag } from '@/lib/dashboardApi';
+import { deleteFlag, updateFlag } from '@/lib/dashboardApi';
 import { updateFlagSchema } from '@/features/flag/schema/flag.schema';
 import { DashboardPageHeader } from '@/components/ui/dashboard/dashboardPageHeader';
 import { DashboardLoadingState } from '@/components/ui/dashboard/dashboardLoadingState';
@@ -19,6 +19,7 @@ import { DashboardEmptyState } from '@/components/ui/dashboard/dashboardEmptySta
 import { Can } from '@/components/ui/auth/can';
 import { RuleManagement } from '@/components/ui/flag/ruleManagment';
 import { DeploymentPanel } from '@/components/ui/flag/deploymentPanel';
+import { AlertDialog } from 'radix-ui';
 
 type EditFlagFormProps = {
   organizationId: string;
@@ -94,7 +95,7 @@ function EditFlagForm({
   });
 
   return (
-    <section className="max-w-2xl space-y-5 rounded-xl border border-border bg-card p-6">
+    <section className="w-full max-w-2xl space-y-5 rounded-xl border border-border bg-card p-6">
       <div>
         <h2 className="text-base font-semibold">Edit feature flag</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -261,6 +262,35 @@ export default function FlagDetailsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { state } = useAuth();
+  const queryClient = useQueryClient();
+  const [deleteError, setDeleteError] = useState('');
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteFlag(organizationId, projectId, requestedEnvironmentId, flagKey),
+
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ['dashboard'],
+      });
+
+      router.push(`/projects/${projectId}?environmentId=${requestedEnvironmentId}`);
+    },
+
+    onError: (error) => {
+      if (axios.isAxiosError(error)) {
+        const message = error.response?.data?.message;
+
+        setDeleteError(
+          Array.isArray(message)
+            ? message.join(', ')
+            : (message ?? 'Unable to archive feature flag. Please try again.'),
+        );
+        return;
+      }
+
+      setDeleteError('Something went wrong. Please try again.');
+    },
+  });
 
   const flagKey = params.flagKey;
   const organizationId = searchParams.get('organizationId') ?? '';
@@ -413,7 +443,7 @@ export default function FlagDetailsPage() {
         <DashboardPageHeader title={flag.name} description={flag.key} />
       </div>
 
-      <section className="max-w-2xl space-y-5 rounded-xl border border-border bg-card p-6">
+      <section className="w-full max-w-2xl space-y-5 rounded-xl border border-border bg-card p-6">
         <div>
           <h2 className="text-base font-semibold">Flag details</h2>
           <p className="mt-1 text-sm text-muted-foreground">Information about this feature flag.</p>
@@ -525,6 +555,73 @@ export default function FlagDetailsPage() {
         hasConfig={config !== null}
         rules={rules}
       />
+      <Can organizationId={organizationId} permission="flag:delete">
+        <section className="w-full max-w-2xl space-y-4 rounded-xl border border-destructive/20 bg-card p-6">
+          <div>
+            <h2 className="text-base font-semibold">Danger zone</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Archive this feature flag. It will no longer be available as an active flag.
+            </p>
+          </div>
+
+          {deleteError && <p className="text-sm text-destructive">{deleteError}</p>}
+
+          <div className="flex justify-end border-t border-border pt-5">
+            <AlertDialog.Root>
+              <AlertDialog.Trigger asChild>
+                <button
+                  type="button"
+                  disabled={deleteMutation.isPending}
+                  className="inline-flex h-9 cursor-pointer items-center justify-center rounded-lg bg-destructive px-4 text-sm font-medium text-white transition-colors hover:bg-destructive/90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Archive flag
+                </button>
+              </AlertDialog.Trigger>
+
+              <AlertDialog.Portal>
+                <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
+
+                <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-6 shadow-xl">
+                  <AlertDialog.Title className="text-base font-semibold">
+                    Archive feature flag?
+                  </AlertDialog.Title>
+
+                  <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
+                    Are you sure you want to archive &quot;{flag.name}&quot;? It will no longer be
+                    available as an active flag. You can restore it later from archived flags.
+                  </AlertDialog.Description>
+
+                  {deleteError && <p className="mt-4 text-sm text-destructive">{deleteError}</p>}
+
+                  <div className="mt-6 flex justify-end gap-3">
+                    <AlertDialog.Cancel asChild>
+                      <button
+                        type="button"
+                        disabled={deleteMutation.isPending}
+                        className="h-9 rounded-lg cursor-pointer border border-border px-4 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                    </AlertDialog.Cancel>
+
+                    <button
+                      type="button"
+                      disabled={deleteMutation.isPending}
+                      onClick={() => {
+                        setDeleteError('');
+                        deleteMutation.mutate();
+                      }}
+                      className="h-9 rounded-lg cursor-pointer bg-destructive px-4 text-sm font-medium text-white transition-colors hover:bg-destructive/90 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {deleteMutation.isPending ? 'Archiving...' : 'Archive flag'}
+                    </button>
+                  </div>
+                </AlertDialog.Content>
+              </AlertDialog.Portal>
+            </AlertDialog.Root>
+          </div>
+        </section>
+      </Can>
     </div>
   );
 }

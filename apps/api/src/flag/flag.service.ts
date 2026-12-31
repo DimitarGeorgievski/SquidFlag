@@ -302,6 +302,7 @@ export class FlagService {
     projId: string,
     envId: string,
     enabled?: boolean,
+    archived = false,
   ): Promise<{ flags: unknown[]; configs: unknown[] }> {
     const resolvedOrgId = await this.resolveOrganizationId(orgId, projId);
 
@@ -316,34 +317,38 @@ export class FlagService {
         id: true,
       },
     });
+
     if (!env) {
       throw new NotFoundException('Environment not found');
     }
+
     const configWhere: Prisma.FlagEnvironmentConfigWhereInput = {
       organizationId: resolvedOrgId,
       projectId: projId,
       environmentId: env.id,
       flag: {
-        archivedAt: null,
+        archivedAt: archived ? { not: null } : null,
       },
     };
-    let flagIds: string[] = [];
+
     const enabledConfigs = await this.prisma.flagEnvironmentConfig.findMany({
       where: {
         ...configWhere,
-        enabled,
+        ...(enabled !== undefined ? { enabled } : {}),
       },
       select: {
         flagId: true,
       },
     });
-    flagIds = enabledConfigs.map((c) => c.flagId);
+
+    const flagIds = enabledConfigs.map((config) => config.flagId);
+
     const flags = await this.prisma.featureFlag.findMany({
       where: {
         organizationId: resolvedOrgId,
         projectId: projId,
-        archivedAt: null,
-        ...(enabled !== undefined && flagIds.length > 0
+        archivedAt: archived ? { not: null } : null,
+        ...(enabled !== undefined
           ? {
               id: {
                 in: flagIds,
@@ -356,7 +361,10 @@ export class FlagService {
       },
     });
     const configs = await this.prisma.flagEnvironmentConfig.findMany({
-      where: enabled !== undefined ? { ...configWhere, enabled } : configWhere,
+      where: {
+        ...configWhere,
+        ...(enabled !== undefined ? { enabled } : {}),
+      },
       include: {
         flag: true,
         flagRules: {
@@ -1228,6 +1236,114 @@ export class FlagService {
     });
   }
 
+  async restoreFlag(
+    flagKey: string,
+    orgId: string,
+    projId: string,
+    envId: string,
+    userId: string,
+  ): Promise<{ success: boolean }> {
+    const resolvedOrgId = await this.resolveOrganizationId(orgId, projId);
+
+    return this.prisma.$transaction(async (tx) => {
+      const env = await tx.environment.findFirst({
+        where: {
+          id: envId,
+          organizationId: resolvedOrgId,
+          projectId: projId,
+          archivedAt: null,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (!env) {
+        throw new NotFoundException('Environment not found');
+      }
+
+      const flag = await tx.featureFlag.findFirst({
+        where: {
+          key: flagKey,
+          organizationId: resolvedOrgId,
+          projectId: projId,
+          archivedAt: {
+            not: null,
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (!flag) {
+        throw new NotFoundException('Archived flag not found');
+      }
+
+      const configs = await tx.flagEnvironmentConfig.findMany({
+        where: {
+          organizationId: resolvedOrgId,
+          projectId: projId,
+          flagId: flag.id,
+        },
+        select: {
+          environmentId: true,
+        },
+      });
+      const environmentIds = [
+        ...new Set(configs.map((config) => config.environmentId)),
+      ].sort();
+
+      for (const environmentId of environmentIds) {
+        await tx.$queryRaw`
+        SELECT 1
+        FROM "Environment"
+        WHERE id = ${environmentId}
+        FOR UPDATE
+      `;
+      }
+
+      await tx.featureFlag.update({
+        where: {
+          id: flag.id,
+        },
+        data: {
+          archivedAt: null,
+        },
+      });
+
+      await tx.environment.updateMany({
+        where: {
+          id: {
+            in: environmentIds,
+          },
+          archivedAt: null,
+        },
+        data: {
+          draftRevision: {
+            increment: 1,
+          },
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          organizationId: resolvedOrgId,
+          actorUserId: userId,
+          actorLabel: userId,
+          action: 'flag.restored',
+          targetType: 'featureFlag',
+          targetId: flag.id,
+          metadata: {},
+        },
+      });
+
+      return {
+        success: true,
+      };
+    });
+  }
+
   async deleteFlag(
     flagKey: string,
     orgId: string,
@@ -1274,22 +1390,6 @@ export class FlagService {
 
       if (!flag) {
         throw new NotFoundException('Flag not found');
-      }
-
-      const config = await tx.flagEnvironmentConfig.findFirst({
-        where: {
-          organizationId: resolvedOrgId,
-          projectId: projId,
-          environmentId: env.id,
-          flagId: flag.id,
-        },
-        select: {
-          id: true,
-        },
-      });
-
-      if (!config) {
-        throw new NotFoundException('Flag configuration not found');
       }
 
       await tx.featureFlag.update({

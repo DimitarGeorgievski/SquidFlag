@@ -552,7 +552,7 @@ export function RuleManagement({
       };
 
   return (
-    <section className="max-w-3xl space-y-5 rounded-xl border border-border bg-card p-6">
+    <section className="w-full max-w-2xl space-y-5 rounded-xl border border-border bg-card p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="text-base font-semibold">Targeting rules</h2>

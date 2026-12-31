@@ -156,12 +156,6 @@ export function DeploymentPanel({
   }
 
   const publishedSnapshot = status.publishedSnapshot;
-  console.log({
-    publishPending: publishMutation.isPending,
-    discardPending: discardMutation.isPending,
-    revertPending: revertMutation.isPending,
-    isPending,
-  });
   return (
     <>
       <section className="max-w-2xl space-y-5 rounded-xl border border-border bg-card p-6">
@@ -257,7 +251,7 @@ export function DeploymentPanel({
               type="button"
               onClick={() => void historyQuery.refetch()}
               disabled={historyQuery.isFetching}
-              className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+              className="text-xs cursor-pointer font-medium text-primary hover:underline disabled:opacity-50"
             >
               Refresh
             </button>

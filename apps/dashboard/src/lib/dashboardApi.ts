@@ -75,17 +75,22 @@ export async function getFlags(
   organizationId: string,
   projectId: string,
   environmentId: string,
+  enabled?: boolean,
+  archived = false,
 ): Promise<DashboardFlagsResponse> {
   const response = await axiosClient.get<DashboardFlagsResponse>(`${getApiBase()}/flags`, {
     params: {
       orgId: organizationId,
       projId: projectId,
       envId: environmentId,
+      enabled,
+      archived,
     },
   });
 
   return response.data;
 }
+
 export async function createProject(
   organizationId: string,
   dto: { name: string; slug: string },
@@ -538,6 +543,47 @@ export async function getAuditLogs(
     `${getApiBase()}/organizations/${organizationId}/audit-logs`,
     {
       params: { page, limit },
+    },
+  );
+
+  return response.data;
+}
+
+export async function deleteFlag(
+  organizationId: string,
+  projectId: string,
+  environmentId: string,
+  flagKey: string,
+) {
+  const response = await axiosClient.delete(
+    `${getApiBase()}/flags/${encodeURIComponent(flagKey)}`,
+    {
+      params: {
+        orgId: organizationId,
+        projId: projectId,
+        envId: environmentId,
+      },
+    },
+  );
+
+  return response.data;
+}
+
+export async function restoreFlag(
+  organizationId: string,
+  projectId: string,
+  environmentId: string,
+  flagKey: string,
+): Promise<{ success: boolean }> {
+  const response = await axiosClient.post<{ success: boolean }>(
+    `${getApiBase()}/flags/${encodeURIComponent(flagKey)}/restore`,
+    null,
+    {
+      params: {
+        orgId: organizationId,
+        projId: projectId,
+        envId: environmentId,
+      },
     },
   );
 

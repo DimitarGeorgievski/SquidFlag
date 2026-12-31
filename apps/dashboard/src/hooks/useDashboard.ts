@@ -12,8 +12,10 @@ import {
   revertDeployment,
   publishDeployment,
   getAuditLogs,
+  restoreFlag,
 } from '@/lib/dashboardApi';
-import { DeploymentHistoryItem, DeploymentStatusResponse } from '@/types/flag';
+import { DeploymentHistoryItem, DeploymentStatusResponse, RestoreFlagParams } from '@/types/flag';
+import { AxiosError } from 'axios';
 
 export const dashboardKeys = {
   all: ['dashboard'] as const,
@@ -62,10 +64,15 @@ export function useEnvironments(organizationId: string, projectId: string) {
   });
 }
 
-export function useFlags(organizationId: string, projectId: string, environmentId: string) {
+export function useFlags(
+  organizationId: string,
+  projectId: string,
+  environmentId: string,
+  archived = false,
+) {
   return useQuery({
-    queryKey: dashboardKeys.flags(organizationId, projectId, environmentId),
-    queryFn: () => getFlags(organizationId, projectId, environmentId),
+    queryKey: [...dashboardKeys.flags(organizationId, projectId, environmentId), { archived }],
+    queryFn: () => getFlags(organizationId, projectId, environmentId, undefined, archived),
     enabled: Boolean(organizationId && projectId && environmentId),
   });
 }
@@ -204,5 +211,23 @@ export function useAuditLogs(organizationId: string, page: number, limit: number
     queryKey: dashboardKeys.auditLogs(organizationId, page, limit),
     queryFn: () => getAuditLogs(organizationId, page, limit),
     enabled: Boolean(organizationId),
+  });
+}
+
+export function useRestoreFlag() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    { success: boolean },
+    AxiosError<{ message?: string | string[] }>,
+    RestoreFlagParams
+  >({
+    mutationFn: (params) =>
+      restoreFlag(params.organizationId, params.projectId, params.environmentId, params.flagKey),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: [...dashboardKeys.all, 'flags'],
+      });
+    },
   });
 }

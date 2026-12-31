@@ -6,8 +6,39 @@ networks:
     name: squidflag_default
 
 services:
+  redis-tls:
+    image: redis:7.4.2-alpine
+    container_name: redis-tls
+    restart: unless-stopped
+    networks:
+      squidflag-net:
+        aliases:
+          - redis-tls
+    command:
+      - sh
+      - -c
+      - |
+        exec redis-server \
+          --port 0 \
+          --tls-port 6380 \
+          --tls-cert-file /certs/redis-server.crt \
+          --tls-key-file /certs/redis-server.key \
+          --tls-ca-cert-file /certs/redis-ca.crt \
+          --tls-auth-clients no \
+          --requirepass "$${REDIS_PASSWORD}" \
+          --save "" \
+          --appendonly no
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    volumes:
+      - ./redis-tls/redis-ca.crt:/certs/redis-ca.crt:ro
+      - ./redis-tls/redis-server.crt:/certs/redis-server.crt:ro
+      - ./redis-tls/redis-server.key:/certs/redis-server.key:ro
   api-evaluator:
     image: ${API_IMAGE:-squidflag/api:latest}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
     container_name: api-evaluator
     restart: unless-stopped
     networks:
@@ -46,6 +77,9 @@ services:
 
   api-control:
     image: ${API_IMAGE:-squidflag/api:latest}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
     container_name: api-control
     restart: unless-stopped
     ports:
@@ -90,6 +124,9 @@ services:
 
   dashboard:
     image: ${DASHBOARD_IMAGE:-squidflag/dashboard:latest}
+    build:
+      context: ..
+      dockerfile: apps/dashboard/Dockerfile
     container_name: dashboard
     restart: unless-stopped
     networks:

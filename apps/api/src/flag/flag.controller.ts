@@ -516,20 +516,31 @@ export class FlagController {
     @Query('envId') envId: string,
     @CurrentUser() _user: { sub: string },
     @Query('enabled') enabled?: string,
+    @Query('archived') archived?: string,
   ) {
-    let enabledFilter: boolean | undefined;
-    if (enabled !== undefined) {
-      if (enabled === 'true') {
-        enabledFilter = true;
-      } else if (enabled === 'false') {
-        enabledFilter = false;
-      } else {
-        throw new BadRequestException(
-          'Invalid value for enabled query parameter; expected "true" or "false"',
-        );
-      }
-    }
-    return this.service.listFlags(orgId, projId, envId, enabledFilter);
+    const parseBooleanQuery = (
+      value: string | undefined,
+      parameter: string,
+    ): boolean | undefined => {
+      if (value === undefined) return undefined;
+      if (value === 'true') return true;
+      if (value === 'false') return false;
+
+      throw new BadRequestException(
+        `Invalid value for ${parameter} query parameter; expected "true" or "false"`,
+      );
+    };
+
+    const enabledFilter = parseBooleanQuery(enabled, 'enabled');
+    const archivedFilter = parseBooleanQuery(archived, 'archived');
+
+    return this.service.listFlags(
+      orgId,
+      projId,
+      envId,
+      enabledFilter,
+      archivedFilter ?? false,
+    );
   }
 
   @Get('comparison')
@@ -845,6 +856,51 @@ export class FlagController {
     @CurrentUser() user: { sub: string },
   ) {
     return this.service.deleteFlag(flagKey, orgId, projId, envId, user.sub);
+  }
+  @HttpCode(HttpStatus.OK)
+  @Post(':flagKey/restore')
+  @RequireOrgPermission('flag:edit')
+  @ApiOperation({ summary: 'Restore archived flag' })
+  @ApiParam({
+    name: 'flagKey',
+    description: 'Flag key',
+    example: 'new-checkout',
+  })
+  @ApiQuery({
+    name: 'orgId',
+    description: 'Organization ID. Optional when projId is provided.',
+    required: false,
+  })
+  @ApiQuery({
+    name: 'projId',
+    description: 'Project ID',
+    required: true,
+  })
+  @ApiQuery({
+    name: 'envId',
+    description: 'Environment ID',
+    required: true,
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Flag restored successfully',
+    schema: successResponseSchema,
+  })
+  @ApiNotFoundResponse({
+    description:
+      'Project, organization, environment or archived flag not found',
+  })
+  @ApiForbiddenResponse({
+    description: 'Insufficient organization permissions',
+  })
+  async restore(
+    @Param('flagKey') flagKey: string,
+    @Query('orgId') orgId: string,
+    @Query('projId') projId: string,
+    @Query('envId') envId: string,
+    @CurrentUser() user: { sub: string },
+  ) {
+    return this.service.restoreFlag(flagKey, orgId, projId, envId, user.sub);
   }
 
   @Post(':flagKey/rules')

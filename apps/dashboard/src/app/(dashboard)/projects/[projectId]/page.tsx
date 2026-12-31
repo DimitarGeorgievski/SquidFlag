@@ -126,7 +126,6 @@ export default function ProjectDetailsPage() {
         ) : (
           <div className="flex flex-wrap gap-2">
             {environments.map((environment) => {
-              console.log(environment.name, environment.id);
               const isSelected = environment.id === selectedEnvironment?.id;
 
               return (

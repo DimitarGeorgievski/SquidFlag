@@ -147,3 +147,10 @@ export type ConfigurationComparisonResponse = {
 };
 export type ConfigurationComparisonStatus =
   'match' | 'different' | 'single-configuration' | 'not-configured';
+
+export type RestoreFlagParams = {
+  organizationId: string;
+  projectId: string;
+  environmentId: string;
+  flagKey: string;
+};

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Flag, Plus } from 'lucide-react';
 import { useQueries } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
-import { useProjects, dashboardKeys } from '@/hooks/useDashboard';
+import { useProjects, dashboardKeys, useRestoreFlag } from '@/hooks/useDashboard';
 import { getEnvironments, getFlags } from '@/lib/dashboardApi';
 import { DashboardPageHeader } from '@/components/ui/dashboard/dashboardPageHeader';
 import { DashboardLoadingState } from '@/components/ui/dashboard/dashboardLoadingState';
@@ -25,6 +25,7 @@ export default function FlagsPage() {
 
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [showArchived, setShowArchived] = useState(false);
 
   const memberships = useMemo(
     () => (state.kind === 'authenticated' ? state.memberships : []),
@@ -34,6 +35,7 @@ export default function FlagsPage() {
   const organizationIds = memberships.map((membership) => membership.organizationId);
 
   const projectsQuery = useProjects(organizationIds);
+  const restoreFlagMutation = useRestoreFlag();
   const projects = projectsQuery.data ?? EMPTY_PROJECTS;
 
   const environmentQueries = useQueries({
@@ -59,12 +61,15 @@ export default function FlagsPage() {
 
   const flagQueries = useQueries({
     queries: environments.map(({ environment, project }) => ({
-      queryKey: dashboardKeys.flags(project.organizationId, project.id, environment.id),
-      queryFn: () => getFlags(project.organizationId, project.id, environment.id),
+      queryKey: [
+        ...dashboardKeys.flags(project.organizationId, project.id, environment.id),
+        { archived: showArchived },
+      ],
+      queryFn: () =>
+        getFlags(project.organizationId, project.id, environment.id, undefined, showArchived),
       enabled: true,
     })),
   });
-
   const flagItems = useMemo<GlobalFlagItem[]>(() => {
     const groupedFlags = new Map<string, GlobalFlagItem>();
     environments.forEach(({ environment, project }, index) => {
@@ -72,29 +77,27 @@ export default function FlagsPage() {
       if (!result) {
         return;
       }
-      result.flags
-        .filter((flag) => !flag.archivedAt)
-        .forEach((flag) => {
-          let item = groupedFlags.get(flag.id);
+      result.flags.forEach((flag) => {
+        let item = groupedFlags.get(flag.id);
 
-          if (!item) {
-            item = {
-              flag,
-              projectName: project.name,
-              environments: [],
-            };
+        if (!item) {
+          item = {
+            flag,
+            projectName: project.name,
+            environments: [],
+          };
 
-            groupedFlags.set(flag.id, item);
-          }
+          groupedFlags.set(flag.id, item);
+        }
 
-          const config = result.configs.find((config) => config.flagId === flag.id);
+        const config = result.configs.find((config) => config.flagId === flag.id);
 
-          item.environments.push({
-            id: environment.id,
-            name: environment.name,
-            enabled: config?.enabled ?? null,
-          });
+        item.environments.push({
+          id: environment.id,
+          name: environment.name,
+          enabled: config?.enabled ?? null,
         });
+      });
     });
 
     return Array.from(groupedFlags.values());
@@ -138,6 +141,28 @@ export default function FlagsPage() {
     (currentPage - 1) * PAGE_SIZE,
     currentPage * PAGE_SIZE,
   );
+  const handleRestore = (item: GlobalFlagItem) => {
+    const environment = item.environments[0];
+
+    if (!environment) {
+      return;
+    }
+
+    restoreFlagMutation.mutate(
+      {
+        organizationId: item.flag.organizationId,
+        projectId: item.flag.projectId,
+        environmentId: environment.id,
+        flagKey: item.flag.key,
+      },
+      {
+        onSuccess: () => {
+          setShowArchived(false);
+          setPage(1);
+        },
+      },
+    );
+  };
 
   if (isLoading) {
     return <DashboardLoadingState />;
@@ -186,12 +211,43 @@ export default function FlagsPage() {
           </Can>
         }
       />
+      <div className="relative flex items-center gap-1 border-b border-border">
+        <button
+          type="button"
+          onClick={() => {
+            setShowArchived(false);
+            setPage(1);
+          }}
+          className="cursor-pointer border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-foreground"
+        >
+          Active
+        </button>
 
+        <button
+          type="button"
+          onClick={() => {
+            setShowArchived(true);
+            setPage(1);
+          }}
+          className="cursor-pointer border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-foreground"
+        >
+          Archived
+        </button>
+
+        <span
+          className={`absolute bottom-0 h-0.5 bg-black transition-all duration-300 ease-in-out ${
+            showArchived ? 'left-20 w-23' : 'left-0 w-20'
+          }`}
+        />
+      </div>
       {flagItems.length === 0 ? (
         <DashboardEmptyState
-          icon={<Flag className="size-5" />}
-          title="No feature flags yet"
-          description="Feature flags from your projects will appear here once you create them."
+          title={showArchived ? 'No archived feature flags' : 'No feature flags yet'}
+          description={
+            showArchived
+              ? 'Archived feature flags will appear here.'
+              : 'Create your first feature flag to get started.'
+          }
         />
       ) : (
         <section className="space-y-4">
@@ -211,7 +267,23 @@ export default function FlagsPage() {
             />
           ) : (
             <div className="space-y-4">
-              <GlobalFlagList items={paginatedFlags} />
+              <GlobalFlagList
+                items={paginatedFlags}
+                showRestore={showArchived}
+                restoringFlagKey={
+                  restoreFlagMutation.isPending
+                    ? (restoreFlagMutation.variables?.flagKey ?? null)
+                    : null
+                }
+                restoreErrorFlagKey={
+                  restoreFlagMutation.isError
+                    ? (restoreFlagMutation.variables?.flagKey ?? null)
+                    : null
+                }
+                restoreError={restoreFlagMutation.error}
+                onRestoreDialogOpen={() => restoreFlagMutation.reset()}
+                onRestore={handleRestore}
+              />
 
               <Pagination
                 page={currentPage}
