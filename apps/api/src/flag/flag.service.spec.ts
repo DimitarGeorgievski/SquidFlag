@@ -717,6 +717,7 @@ describe('FlagService — compareConfigurations', () => {
         {
           flagKey: flag.key,
           flagName: flag.name,
+          comparisonStatus: 'match',
           environments: [
             {
               environmentId: development.id,
@@ -931,6 +932,7 @@ describe('FlagService — compareConfigurations', () => {
         {
           flagKey: flag.key,
           flagName: flag.name,
+          comparisonStatus: 'not-configured',
           environments: [],
         },
       ],
